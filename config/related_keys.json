@@ -1030,5 +1030,100 @@
       "implement features",
       "collaborate with engineers"
     ]
+  },
+  "data quality engineer": {
+    "primary_title_phrases": [
+      "data quality engineer",
+      "senior data quality engineer",
+      "lead data quality engineer",
+      "data quality automation engineer",
+      "data quality and governance engineer",
+      "data quality / governance engineer"
+    ],
+    "related_title_phrases": [
+      "data quality analyst",
+      "data quality developer",
+      "data validation engineer",
+      "data reliability engineer",
+      "data integrity engineer",
+      "data governance engineer"
+    ],
+    "supporting_title_terms": [
+      "data quality",
+      "data validation",
+      "data reliability",
+      "data integrity"
+    ],
+    "description_signals": [
+      "data quality",
+      "data profiling",
+      "data validation",
+      "data cleansing",
+      "data reconciliation",
+      "data integrity",
+      "data quality rules",
+      "data quality monitoring",
+      "automated testing",
+      "sql",
+      "python",
+      "etl",
+      "data pipelines",
+      "root cause analysis",
+      "data governance",
+      "metadata management",
+      "data lineage",
+      "great expectations",
+      "soda",
+      "healthcare data",
+      "hipaa"
+    ]
+  },
+  "data governance engineer": {
+    "primary_title_phrases": [
+      "data governance engineer",
+      "senior data governance engineer",
+      "lead data governance engineer",
+      "data governance and quality engineer",
+      "data quality and governance engineer",
+      "data quality / governance engineer"
+    ],
+    "related_title_phrases": [
+      "data governance developer",
+      "metadata engineer",
+      "data catalog engineer",
+      "data management engineer",
+      "data quality engineer",
+      "data governance analyst"
+    ],
+    "supporting_title_terms": [
+      "data governance",
+      "metadata",
+      "data catalog",
+      "data management"
+    ],
+    "description_signals": [
+      "data governance",
+      "metadata management",
+      "data catalog",
+      "data lineage",
+      "business glossary",
+      "data classification",
+      "data stewardship",
+      "data quality",
+      "data policies",
+      "data standards",
+      "access controls",
+      "data privacy",
+      "master data management",
+      "sql",
+      "python",
+      "collibra",
+      "alation",
+      "microsoft purview",
+      "informatica",
+      "regulatory compliance",
+      "healthcare data",
+      "hipaa"
+    ]
   }
 }
