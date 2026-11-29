@@ -82,6 +82,30 @@ class FitGraderTests(unittest.TestCase):
         allowed = schema["properties"]["requirements"]["items"]["properties"]["evidence_ids"]["items"]["enum"]
         self.assertEqual(allowed, ["BAO-001"])
 
+    def test_openrouter_request_and_invalid_responses(self):
+        expected = self.model_grade()
+        with patch.object(fit_grader.resume_models, 'openrouter_key', return_value='test-key'), patch.object(
+            fit_grader.requests, 'post'
+        ) as post:
+            post.return_value.json.return_value = {'choices': [
+                {'finish_reason': 'stop', 'message': {'content': json.dumps(expected)}}]}
+            self.assertEqual(fit_grader.request_grade('posting', 'openrouter/vendor/model', {}), expected)
+            self.assertEqual(post.call_args.args[0], 'https://openrouter.ai/api/v1/chat/completions')
+            self.assertEqual(post.call_args.kwargs['json']['model'], 'vendor/model')
+            self.assertEqual(post.call_args.kwargs['json']['messages'][0]['content'], 'posting')
+            self.assertEqual(post.call_args.kwargs['headers']['Authorization'], 'Bearer test-key')
+            for result in ({'choices': []}, {'choices': [{'finish_reason': 'length'}]},
+                           {'choices': [{'message': {'content': ''}}]}):
+                post.return_value.json.return_value = result
+                with self.assertRaises(ValueError):
+                    fit_grader.request_grade('posting', 'openrouter/vendor/model', {})
+        with patch.object(fit_grader.resume_models, 'openrouter_key', return_value=''), patch.object(
+            fit_grader.requests, 'post'
+        ) as post:
+            with self.assertRaisesRegex(ValueError, 'OPENROUTER_API_KEY'):
+                fit_grader.request_grade('posting', 'openrouter/vendor/model', {})
+            post.assert_not_called()
+
     def test_request_unloads_model_even_when_grade_is_invalid(self):
         # Ollama must receive the unload policy before local parsing/validation:
         # a malformed grade must not leave the runner's cache accumulating.

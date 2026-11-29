@@ -11,6 +11,7 @@ import requests
 import yaml
 
 from job_tools import job_history
+from job_tools import resume_models
 from job_tools.grade_monitor import record_ollama_metrics
 from job_tools.resume_inputs import load_saved_posting
 from job_miner.paths import PROJECT_DIR
@@ -141,6 +142,33 @@ def grade_schema(evidence):
 
 def request_grade(prompt, model, evidence, *, think=True, on_response=None):
     """Request a grade; optionally capture the raw response before validation."""
+    if resume_models.is_remote(model):
+        key = resume_models.openrouter_key()
+        if not key:
+            raise ValueError("Set OPENROUTER_API_KEY in .env and restart the server.")
+        response = requests.post(
+            f"{resume_models.OPENROUTER_URL}/chat/completions",
+            headers={"Authorization": f"Bearer {key}"},
+            json={"model": model.removeprefix("openrouter/"),
+                  "messages": [{"role": "user", "content": prompt}],
+                  "response_format": {"type": "json_object"},
+                  "temperature": 0, "max_tokens": 8192},
+            timeout=1200,
+        )
+        response.raise_for_status()
+        result = response.json()
+        if on_response is not None:
+            on_response(result)
+        try:
+            choice = result["choices"][0]
+            if choice.get("finish_reason") == "length":
+                raise ValueError("OpenRouter stopped before finishing the grade")
+            output = choice["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            raise ValueError("OpenRouter returned an unexpected response") from None
+        if not isinstance(output, str) or not output.strip():
+            raise ValueError("OpenRouter returned no grade")
+        return json.loads(output)
     response = requests.post(
         OLLAMA_URL,
         json={"model": model, "prompt": prompt, "format": grade_schema(evidence), "stream": False,
@@ -197,11 +225,11 @@ def grade_job(job_id, *, model, inventory, inventory_hash, evidence, force=False
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Grade saved jobs with a local Ollama model.")
+    parser = argparse.ArgumentParser(description="Grade saved jobs with Ollama or OpenRouter.")
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--job", help="Saved job ID, shown on its detail page")
     target.add_argument("--all", action="store_true", help="Grade all visible saved jobs")
-    parser.add_argument("--model", required=True, help="Installed Ollama model name")
+    parser.add_argument("--model", required=True, help="Installed Ollama name or openrouter/provider/model")
     parser.add_argument("--force", action="store_true", help="Regrade even when inputs and model are unchanged")
     args = parser.parse_args(argv)
     model = args.model.strip()

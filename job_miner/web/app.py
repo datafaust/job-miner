@@ -502,6 +502,11 @@ def grade_start(job_id):
         abort(400, "Reload the posting and try again.")
     if _job(job_id) is None:
         abort(404)
+    model = request.form.get("model", "").strip()
+    try:
+        _validate_resume_model(model)
+    except ValueError as error:
+        abort(400, str(error))
     try:
         load_saved_posting(job_id)
     except (OSError, ValueError, KeyError, UnicodeError):
@@ -516,7 +521,7 @@ def grade_start(job_id):
         if previous and previous["state"] in grading.ACTIVE_STATES:
             return redirect(url_for("grade_status", task_id=previous["task_id"]))
         task_dir.mkdir()
-        status = dict(task_id=task_id, job_id=job_id, model=grading.DEFAULT_MODEL,
+        status = dict(task_id=task_id, job_id=job_id, model=model,
                       detail_url=_detail_url(job_id, request.form), state="queued",
                       created_at=grading.now_utc(),
                       message="Waiting for any active fit grading and GPU cooldown to finish.")

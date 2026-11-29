@@ -67,7 +67,14 @@ if (addJobDialog) {
 // Confirm before queuing GPU work; cancellation never submits the form.
 document.querySelectorAll("form[data-run-fit-grade]").forEach((form) => {
   form.addEventListener("submit", (event) => {
-    if (!window.confirm(form.dataset.confirmMessage)) {
+    const model = form.querySelector('[name="model"]').value;
+    if (model === "__openrouter__") {
+      event.preventDefault();
+      return;
+    }
+    const remoteNotice = model.startsWith("openrouter/")
+      ? " The job posting and candidate evidence will be sent to OpenRouter; API charges may apply." : "";
+    if (!window.confirm(`Run a new fit grade using ${model}? ${form.dataset.confirmMessage}${remoteNotice}`)) {
       event.preventDefault();
       return;
     }
@@ -79,12 +86,14 @@ document.querySelectorAll("form[data-run-fit-grade]").forEach((form) => {
 
 const openrouterDialog = document.querySelector("#openrouter-dialog");
 if (openrouterDialog) {
-  const select = document.querySelector("#model");
+  const selects = document.querySelectorAll("[data-model-picker]");
+  const previousValues = new Map(Array.from(selects, (picker) => [picker, picker.value]));
+  let select = selects[0];
   const search = document.querySelector("#openrouter-search");
   const list = document.querySelector("#openrouter-models");
   const message = document.querySelector("#openrouter-message");
   const retry = document.querySelector("#openrouter-retry");
-  let previous = select.value;
+  let previous = "";
   let models = null;
   function price(value) {
     const number = Number(value);
@@ -134,17 +143,27 @@ if (openrouterDialog) {
       retry.hidden = false;
     }
   }
-  select.addEventListener("change", () => {
-    if (select.value !== "__openrouter__") {
-      previous = select.value;
-      return;
-    }
-    openrouterDialog.showModal();
-    search.focus();
-    if (models) renderModels();
-    else loadModels();
+  selects.forEach((picker) => {
+    picker.addEventListener("change", () => {
+      if (picker.value !== "__openrouter__") {
+        previousValues.set(picker, picker.value);
+        return;
+      }
+      select = picker;
+      previous = previousValues.get(picker);
+      openrouterDialog.showModal();
+      search.focus();
+      if (models) renderModels();
+      else loadModels();
+    });
+    picker.form.addEventListener("submit", (event) => {
+      if (picker.value === "__openrouter__") event.preventDefault();
+    });
   });
-  openrouterDialog.addEventListener("close", () => { select.value = previous; });
+  openrouterDialog.addEventListener("close", () => {
+    select.value = previous;
+    previousValues.set(select, previous);
+  });
   openrouterDialog.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -154,7 +173,4 @@ if (openrouterDialog) {
   document.querySelector("#openrouter-cancel").addEventListener("click", () => openrouterDialog.close());
   retry.addEventListener("click", loadModels);
   search.addEventListener("input", () => { if (models) renderModels(); });
-  select.form.addEventListener("submit", (event) => {
-    if (select.value === "__openrouter__") event.preventDefault();
-  });
 }

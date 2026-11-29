@@ -25,7 +25,7 @@ class GradeWebTests(unittest.TestCase):
         return web.confirmation_signer.dumps({'grade_job': key or self.key, 'task_id': str(uuid4())})
 
     def start(self, token=None, **context):
-        return self.client.post(f'/jobs/{self.key}/grade', data={'token': token or self.token(), **context})
+        return self.client.post(f'/jobs/{self.key}/grade', data={'token': token or self.token(), 'model': 'qwen2.5:7b', **context})
 
     def test_button_tokens_and_start_preserve_context_and_launch_once(self):
         detail = self.client.get(f'/jobs/{self.key}?application=unapplied&q=Data&page=2')
@@ -45,7 +45,7 @@ class GradeWebTests(unittest.TestCase):
             self.assertTrue(launch.call_args.kwargs['start_new_session'])
         task_id = response.location.rsplit('/', 1)[-1]
         task = tasks.read_status(tasks.TASK_ROOT / task_id)
-        self.assertEqual(task['model'], tasks.DEFAULT_MODEL)
+        self.assertEqual(task['model'], 'qwen2.5:7b')
         params = parse_qs(urlsplit(task['detail_url']).query)
         self.assertEqual(params['application'], ['unapplied'])
         self.assertEqual(params['page'], ['2'])
@@ -66,6 +66,30 @@ class GradeWebTests(unittest.TestCase):
             launch.assert_not_called()
         self.assertEqual(self.client.get('/fit-grade/not-a-uuid').status_code, 404)
         self.assertEqual(self.client.get('/fit-grade/' + str(uuid4())).status_code, 404)
+
+    def test_model_selection_validation_and_openrouter_worker_persistence(self):
+        remote = 'openrouter/vendor/model'
+        with patch.object(web.subprocess, 'Popen') as launch:
+            for model in ('', '__openrouter__', 'not-installed'):
+                self.assertEqual(self.start(model=model).status_code, 400)
+            launch.assert_not_called()
+        with patch.object(web, '_available_models', return_value=([], 'Ollama stopped')), patch.object(
+            web.resume_models, 'openrouter_key', return_value='secret'
+        ), patch.object(web.resume_models, 'openrouter_models', return_value=[{'id': remote}]):
+            page = self.client.get(f'/jobs/{self.key}')
+            self.assertIn(b'id="grade-model"', page.data)
+            self.assertIn(b'data-model-picker', page.data)
+            with patch.object(web.subprocess, 'Popen'):
+                self.assertEqual(self.start(model='openrouter/unknown/model').status_code, 400)
+                response = self.start(model=remote)
+            self.assertEqual(response.status_code, 302)
+        task_dir = tasks.TASK_ROOT / response.location.rsplit('/', 1)[-1]
+        self.assertEqual(tasks.read_status(task_dir)['model'], remote)
+        with patch.object(worker.grade, 'request_grade', return_value=test_fit_grader.FitGraderTests.model_grade()) as request:
+            worker.run(task_dir)
+        self.assertEqual(request.call_args.args[1], remote)
+        with job_history._database() as connection:
+            self.assertEqual(connection.execute('SELECT model FROM job_fit_grades').fetchone()[0], remote)
 
     def test_launch_failure_is_visible_and_allows_retry(self):
         with patch.object(web.subprocess, 'Popen', side_effect=OSError('launch failed')):

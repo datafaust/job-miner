@@ -64,19 +64,28 @@
     <section class="card border-0 shadow-sm mb-4" aria-labelledby="fit-grading-heading">
       <div class="card-body p-4">
         <h2 class="h5 mb-2" id="fit-grading-heading">Fit grading</h2>
-        <p class="small text-secondary">Grade this job against your documented experience using {{ grade_model }}.</p>
+        <p class="small text-secondary">Choose a model to grade this job against your documented experience.</p>
         {% if grade_task %}
         <p class="small"><a href="{{ url_for('grade_status', task_id=grade_task.task_id) }}">Latest run: {{ grade_task.state | title }}</a></p>
         {% endif %}
         {% if grade_task and grade_task.state in ('queued', 'running') %}
         <a class="btn btn-outline-primary w-100" href="{{ url_for('grade_status', task_id=grade_task.task_id) }}">View grading progress</a>
         {% else %}
-        <form method="post" action="{{ url_for('grade_start', job_id=job.job_key) }}" data-run-fit-grade data-confirm-message="Run a new fit grade for this job using {{ grade_model }}? This may take several minutes and will wait for any active grading and cooldown. A successful result will replace any existing grade.">
+        {% if model_error %}<div class="alert alert-warning small">{{ model_error }}</div>{% endif %}
+        {% if not model_error and not models %}<div class="alert alert-warning small">No text-generation models are installed in Ollama.</div>{% endif %}
+        <form method="post" action="{{ url_for('grade_start', job_id=job.job_key) }}" data-run-fit-grade data-confirm-message="This may take several minutes and will wait for any active grading and cooldown. A successful result will replace any existing grade.">
           <input type="hidden" name="token" value="{{ grade_token }}">
           {% for name, value in [('favorite', favorite), ('application', application), ('availability', availability), ('q', q), ('source', source), ('remote', remote), ('page', page), ('sort', sort), ('order', order)] %}
           <input type="hidden" name="{{ name }}" value="{{ value }}">
           {% endfor %}
-          <button class="btn btn-primary w-100" type="submit" {% if not posting %}disabled{% endif %}>Run fit grade</button>
+          <label class="form-label" for="grade-model">Grading model</label>
+          <select class="form-select mb-3" id="grade-model" name="model" data-model-picker required {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>
+            <option value="" {% if grade_model not in models %}selected{% endif %} disabled>Select a model</option>
+            {% for model in models %}<option value="{{ model }}" {% if model == grade_model %}selected{% endif %}>{{ model }}</option>{% endfor %}
+            <option value="__openrouter__" {% if not openrouter_enabled %}disabled{% endif %}>OpenRouter…{% if not openrouter_enabled %} (set API key in .env){% endif %}</option>
+          </select>
+          <noscript><p class="small">Enable JavaScript to choose OpenRouter models.</p></noscript>
+          <button class="btn btn-primary w-100" type="submit" {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>Run fit grade</button>
         </form>
         {% endif %}
       </div>
@@ -118,7 +127,7 @@
           <input type="hidden" name="sort" value="{{ sort }}">
           <input type="hidden" name="order" value="{{ order }}">
           <label class="form-label" for="model">Resume model</label>
-          <select class="form-select mb-3" id="model" name="model" required {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>
+          <select class="form-select mb-3" id="model" name="model" data-model-picker required {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>
             <option value="" selected disabled>Select a model</option>
             {% for model in models %}<option value="{{ model }}">{{ model }}</option>{% endfor %}
             <option value="__openrouter__" {% if not openrouter_enabled %}disabled{% endif %}>OpenRouter…{% if not openrouter_enabled %} (set API key in .env){% endif %}</option>
