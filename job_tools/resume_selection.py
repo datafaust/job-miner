@@ -4,10 +4,12 @@ import json
 
 import yaml
 from crewai import Agent, Crew, LLM, Task
+from openai import OpenAIError
 
-OLLAMA_CONTEXT_TOKENS = 16384
-OLLAMA_NUM_PREDICT = -1  # Ollama: generate until the model stops.
-OLLAMA_TIMEOUT_SECONDS = 1200
+from job_tools.resume_models import (
+    OLLAMA_CONTEXT_TOKENS, OLLAMA_NUM_PREDICT, OLLAMA_TIMEOUT_SECONDS,
+    is_remote, llm_options,
+)
 
 
 def _inventory_for_model(inventory):
@@ -57,12 +59,8 @@ def _inventory_for_model(inventory):
 
 
 def run_selection_agent(posting_text, inventory, policy, *, model, rewrite_mode):
-    """Ask one local Ollama CrewAI agent for a renderer-compatible JSON object."""
-    llm = LLM(
-        model=f"ollama/{model}", base_url="http://localhost:11434",
-        num_ctx=OLLAMA_CONTEXT_TOKENS, num_predict=OLLAMA_NUM_PREDICT,
-        temperature=0, timeout=OLLAMA_TIMEOUT_SECONDS,
-    )
+    """Ask one CrewAI agent for a renderer-compatible JSON object."""
+    llm = LLM(**llm_options(model))
     agent = Agent(
         role="Resume Accomplishment Selector",
         goal="Select truthful, relevant accomplishments for one job posting",
@@ -92,7 +90,15 @@ def run_selection_agent(posting_text, inventory, policy, *, model, rewrite_mode)
         expected_output="One valid selection JSON object for the resume renderer, with no surrounding text.",
         agent=agent,
     )
-    return str(Crew(agents=[agent], tasks=[task], verbose=False).kickoff())
+    try:
+        return str(Crew(agents=[agent], tasks=[task], verbose=False).kickoff())
+    except OpenAIError:
+        if is_remote(model):
+            raise RuntimeError(
+                "OpenRouter generation failed. Check the API key, credits, model availability, "
+                "and connection, then retry."
+            ) from None
+        raise
 
 
 def parse_selection(raw):

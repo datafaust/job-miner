@@ -117,21 +117,34 @@
           <input type="hidden" name="page" value="{{ page }}">
           <input type="hidden" name="sort" value="{{ sort }}">
           <input type="hidden" name="order" value="{{ order }}">
-          <label class="form-label" for="model">Local Ollama model</label>
-          <select class="form-select mb-3" id="model" name="model" required {% if not posting or not models %}disabled{% endif %}>
+          <label class="form-label" for="model">Resume model</label>
+          <select class="form-select mb-3" id="model" name="model" required {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>
             <option value="" selected disabled>Select a model</option>
             {% for model in models %}<option value="{{ model }}">{{ model }}</option>{% endfor %}
+            <option value="__openrouter__" {% if not openrouter_enabled %}disabled{% endif %}>OpenRouter…{% if not openrouter_enabled %} (set API key in .env){% endif %}</option>
           </select>
+          <noscript><p class="small">Enable JavaScript to choose OpenRouter models.</p></noscript>
           <label class="form-label" for="rewrite_mode">Bullet mode</label>
           <select class="form-select mb-3" id="rewrite_mode" name="rewrite_mode">
             <option value="none" selected>No changes (none)</option>
             <option value="light">Light edits (light)</option>
             <option value="targeted">Targeted edits (targeted)</option>
           </select>
-          <button class="btn btn-primary w-100" type="submit" {% if not posting or not models %}disabled{% endif %}>Create tailored resume</button>
+          <button class="btn btn-primary w-100" type="submit" {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>Create tailored resume</button>
         </form>
       </div>
     </div>
+    {% if openrouter_enabled %}
+    <dialog id="openrouter-dialog" class="add-job-dialog" aria-labelledby="openrouter-title" data-models-url="{{ url_for('resume_openrouter_models') }}">
+      <h2 id="openrouter-title" class="h5">Choose an OpenRouter model</h2>
+      <label for="openrouter-search" class="form-label">Search models</label>
+      <input id="openrouter-search" type="search" class="form-control mb-3" placeholder="Model name or identifier">
+      <p id="openrouter-message" class="small" role="status" aria-live="polite"></p>
+      <div id="openrouter-models" class="list-group mb-3" style="max-height: 50vh; overflow: auto"></div>
+      <button type="button" id="openrouter-retry" class="btn btn-outline-primary" hidden>Retry</button>
+      <button type="button" id="openrouter-cancel" class="btn btn-outline-secondary">Cancel</button>
+    </dialog>
+    {% endif %}
     {% if recent_attempts %}
     <div class="card border-0 shadow-sm mb-4">
       <div class="card-body p-4">

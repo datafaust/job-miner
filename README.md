@@ -99,3 +99,17 @@ Run the automated tests without live job-board or Ollama calls:
 ```sh
 python -m unittest discover -s tests
 ```
+
+### OpenRouter resume models
+
+To use hosted models for resume generation, add your key to the project-root `.env`:
+
+```dotenv
+OPENROUTER_API_KEY=your-key-here
+```
+
+Restart the web server after changing configuration. An exported environment variable takes precedence over `.env`. The key stays on the server; `.env` is ignored by Git.
+
+On a saved job, choose **OpenRouter…** in the resume model dropdown, search the model catalog, and choose a model. The picker shows published token prices and context lengths. OpenRouter generation works even when Ollama is stopped. The confirmation page identifies the model before starting a paid request. The job posting and accomplishment inventory are sent through OpenRouter to the selected model provider. The existing validation, one repair attempt (which may incur another charge), review, and DOCX rendering steps still apply.
+
+The CLI also accepts `--model openrouter/<vendor>/<model>`. Local model names and defaults continue to work. If a remote run fails, check your key, credits, model availability, and connection before retrying. Selecting a model from the catalog does not guarantee your account can use it.

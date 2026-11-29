@@ -68,3 +68,85 @@ document.querySelectorAll("form[data-run-fit-grade]").forEach((form) => {
     button.textContent = "Queuing fit grade…";
   });
 });
+
+const openrouterDialog = document.querySelector("#openrouter-dialog");
+if (openrouterDialog) {
+  const select = document.querySelector("#model");
+  const search = document.querySelector("#openrouter-search");
+  const list = document.querySelector("#openrouter-models");
+  const message = document.querySelector("#openrouter-message");
+  const retry = document.querySelector("#openrouter-retry");
+  let previous = select.value;
+  let models = null;
+  function price(value) {
+    const number = Number(value);
+    return value == null || !Number.isFinite(number) || number < 0
+      ? "unavailable" : `$${(number * 1000000).toLocaleString(undefined, {maximumFractionDigits: 4})}/M tokens`;
+  }
+  function renderModels() {
+    list.replaceChildren();
+    const query = search.value.toLowerCase();
+    const matches = models.filter((model) => `${model.name} ${model.id}`.toLowerCase().includes(query));
+    message.textContent = `${matches.length} models. Published token prices; actual charges may vary.`;
+    matches.forEach((model) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "list-group-item list-group-item-action";
+      const title = document.createElement("strong");
+      title.textContent = model.name;
+      const details = document.createElement("div");
+      details.className = "small text-secondary";
+      details.textContent = `${model.id.replace(/^openrouter\//, "")} · Context: ${model.context_length ?? "unavailable"} · Input: ${price(model.prompt_price)} · Output: ${price(model.completion_price)}`;
+      button.append(title, details);
+      button.addEventListener("click", () => {
+        let option = Array.from(select.options).find((item) => item.value === model.id);
+        if (!option) {
+          option = new Option(`OpenRouter: ${model.name}`, model.id);
+          select.add(option, select.querySelector('[value="__openrouter__"]'));
+        }
+        select.value = model.id;
+        previous = model.id;
+        openrouterDialog.close();
+      });
+      list.append(button);
+    });
+  }
+  async function loadModels() {
+    message.textContent = "Loading OpenRouter models…";
+    retry.hidden = true;
+    list.replaceChildren();
+    try {
+      const response = await fetch(openrouterDialog.dataset.modelsUrl);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not load OpenRouter models.");
+      models = data.models;
+      renderModels();
+    } catch (error) {
+      message.textContent = error.message;
+      retry.hidden = false;
+    }
+  }
+  select.addEventListener("change", () => {
+    if (select.value !== "__openrouter__") {
+      previous = select.value;
+      return;
+    }
+    openrouterDialog.showModal();
+    search.focus();
+    if (models) renderModels();
+    else loadModels();
+  });
+  openrouterDialog.addEventListener("close", () => { select.value = previous; });
+  openrouterDialog.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      openrouterDialog.close();
+    }
+  });
+  document.querySelector("#openrouter-cancel").addEventListener("click", () => openrouterDialog.close());
+  retry.addEventListener("click", loadModels);
+  search.addEventListener("input", () => { if (models) renderModels(); });
+  select.form.addEventListener("submit", (event) => {
+    if (select.value === "__openrouter__") event.preventDefault();
+  });
+}

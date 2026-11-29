@@ -286,6 +286,41 @@ class JobWebTests(unittest.TestCase):
         self.assertIn(b"&lt;script&gt;alert(1)&lt;/script&gt;", response.data)
         self.assertNotIn(b"<script>alert(1)</script>", response.data)
 
+    def test_remote_resume_works_without_ollama_and_revalidates_on_start(self):
+        key = self.save_idealist("e" * 32, "Remote Engineer")
+        model = "openrouter/vendor/model"
+        with patch.object(job_web, "_available_models", return_value=([], "Ollama stopped")) as local, patch.object(job_web.resume_models, "openrouter_key", return_value="secret"), patch.object(job_web.resume_models, "openrouter_models", return_value=[{"id": model, "name": "Model"}]) as catalog:
+            detail = self.client.get(f"/jobs/{key}")
+            self.assertIn(b'OpenRouter', detail.data)
+            self.assertIn(b'id="openrouter-dialog"', detail.data)
+            self.assertNotIn(b'name="model" required disabled', detail.data)
+            local.reset_mock()
+            confirm = self.client.post(f"/jobs/{key}/resume/confirm", data={"model": model})
+            self.assertEqual(confirm.status_code, 200)
+            self.assertIn(b"API charges", confirm.data)
+            token = re.search(rb'name="token" value="([^"]+)"', confirm.data).group(1).decode()
+            with patch.object(job_web.subprocess, "Popen"):
+                started = self.client.post("/resume/start", data={"token": token})
+            self.assertEqual(started.status_code, 302)
+            local.assert_not_called()
+            self.assertEqual(catalog.call_count, 2)
+            status = tasks.read_status(tasks.TASK_ROOT / started.location.rsplit("/", 1)[-1])
+            self.assertEqual(status["model"], model)
+            self.assertNotIn("secret", json.dumps(status))
+            catalog.return_value = []
+            self.assertEqual(self.client.post("/resume/start", data={"token": token}).status_code, 400)
+            self.assertEqual(self.client.post(f"/jobs/{key}/resume/confirm", data={"model": "__openrouter__"}).status_code, 400)
+
+    def test_remote_catalog_endpoint_failure_and_missing_key(self):
+        with patch.object(job_web.resume_models, "openrouter_key", return_value=""):
+            self.assertEqual(self.client.get("/resume/models/openrouter").status_code, 503)
+            key = self.save_idealist("f" * 32, "Engineer")
+            response = self.client.post(f"/jobs/{key}/resume/confirm", data={"model": "openrouter/vendor/model"})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn(b"OPENROUTER_API_KEY", response.data)
+        with patch.object(job_web.resume_models, "openrouter_models", return_value=[{"id": "openrouter/vendor/model"}]):
+            self.assertEqual(self.client.get("/resume/models/openrouter").json["models"][0]["id"], "openrouter/vendor/model")
+
     def test_model_choice_requires_confirmation_and_starts_once(self):
         key = self.save_idealist("d" * 32, "Data Engineer")
         detail = self.client.get(f"/jobs/{key}")

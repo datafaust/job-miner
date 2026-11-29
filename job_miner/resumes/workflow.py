@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a job-specific selection JSON with a local CrewAI/Ollama agent."""
+"""Generate a job-specific selection JSON with a CrewAI agent."""
 
 import hashlib
 import json
@@ -10,11 +10,11 @@ from pathlib import Path
 import yaml
 
 from job_tools.resume_selection import (
-    OLLAMA_CONTEXT_TOKENS, OLLAMA_NUM_PREDICT, OLLAMA_TIMEOUT_SECONDS,
     parse_selection, run_selection_agent, validate_selection,
 )
 from job_tools.resume_validation import SelectionValidationError, build_evidence_report, evidence_markdown
 from job_miner.paths import PROJECT_DIR
+from job_tools.resume_models import generation_config, is_remote
 
 
 PROMPT_PATH = PROJECT_DIR / "RESUME_SELECTION_PROMPT.md"
@@ -55,12 +55,8 @@ def prepare_run(posting, *, model, rewrite_mode, inventory_path=INVENTORY_PATH,
         "inventory_sha256": inventory_hash,
         "inventory_snapshot": "inventory.yaml",
         "model": model.strip(),
-        "generation_config": {
-            "num_ctx": OLLAMA_CONTEXT_TOKENS,
-            "num_predict": OLLAMA_NUM_PREDICT,
-            "timeout_seconds": OLLAMA_TIMEOUT_SECONDS,
-            "temperature": 0,
-        },
+        "provider": "openrouter" if is_remote(model.strip()) else "ollama",
+        "generation_config": generation_config(model.strip()),
         "rewrite_mode": rewrite_mode,
         "prompt_version": PROMPT_VERSION,
         "prompt_file": str(prompt_path),

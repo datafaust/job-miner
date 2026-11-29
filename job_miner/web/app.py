@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 
 import requests
 import yaml
-from flask import Flask, abort, redirect, render_template, request, send_file, url_for
+from flask import Flask, jsonify, abort, redirect, render_template, request, send_file, url_for
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 from job_tools import search_web_tasks as searches
@@ -30,6 +30,7 @@ from job_tools.resume_inputs import load_saved_posting
 from job_tools.salary import format_salary
 from job_miner.resumes.render import produce
 from job_miner.paths import PROJECT_DIR
+from job_tools import resume_models
 
 
 PAGE_SIZE = 25
@@ -81,6 +82,23 @@ def _available_models():
         return sorted(set(names), key=str.casefold), None
     except (requests.RequestException, ValueError, AttributeError, TypeError) as error:
         return [], f"Could not reach local Ollama: {error}. Start Ollama and reload this page."
+
+
+def _validate_resume_model(model):
+    if resume_models.is_remote(model):
+        resume_models.validate_remote_model(model)
+        return
+    models, error = _available_models()
+    if error or model not in models:
+        raise ValueError(error or "Select an installed text-generation model.")
+
+
+@app.get("/resume/models/openrouter")
+def resume_openrouter_models():
+    try:
+        return jsonify(models=resume_models.openrouter_models())
+    except ValueError as error:
+        return jsonify(error=str(error)), 503
 
 
 def _job(job_id):
@@ -454,6 +472,7 @@ def job_detail(job_id):
         "job_detail.html", job=job, posting=posting,
         posting_error=posting_error, back_url=back_url,
         models=models, model_error=model_error,
+        openrouter_enabled=bool(resume_models.openrouter_key()),
         recent_attempts=tasks.recent_for_job(job_id),
         render_token=confirmation_signer.dumps({"render_job": job_id}),
         application_token=confirmation_signer.dumps({"application_job": job_id}),
@@ -529,12 +548,13 @@ def resume_confirm(job_id):
     rewrite_mode = request.form.get("rewrite_mode", "none")
     if rewrite_mode not in {"none", "light", "targeted"}:
         abort(400, "Choose a valid bullet mode.")
-    models, model_error = _available_models()
     detail_url = _detail_url(job_id, request.form)
-    if model_error or model not in models:
+    try:
+        _validate_resume_model(model)
+    except ValueError as error:
         return render_template(
             "resume_error.html", detail_url=detail_url,
-            message=model_error or "Select an installed text-generation model.",
+            message=str(error),
         ), 400
     try:
         load_saved_posting(job_id)
@@ -551,7 +571,7 @@ def resume_confirm(job_id):
     })
     return render_template(
         "resume_confirm.html", job=job, model=model,
-        rewrite_mode=rewrite_mode,
+        rewrite_mode=rewrite_mode, remote_model=resume_models.is_remote(model),
         token=token, detail_url=detail_url,
     )
 
@@ -569,11 +589,12 @@ def resume_start():
         abort(400, "Confirmation expired. Choose a model again from the job page.")
     if _job(job_id) is None:
         abort(404)
-    models, model_error = _available_models()
-    if model_error or model not in models:
+    try:
+        _validate_resume_model(model)
+    except ValueError as error:
         return render_template(
             "resume_error.html", detail_url=data["detail_url"],
-            message=model_error or "The selected model is no longer installed.",
+            message=str(error),
         ), 400
 
     task_dir = tasks.TASK_ROOT / task_id
