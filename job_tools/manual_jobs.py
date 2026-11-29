@@ -69,16 +69,19 @@ def parse_posting(text):
                 remote_status=remote_status, location=location)
 
 
-def save_posting(text, url=""):
+def save_posting(text, url="", *, without_url=False):
     """Save the original paste and parsed facts as one new job."""
-    if not isinstance(url, str) or not url.strip():
+    if without_url:
+        url = ""
+    elif not isinstance(url, str) or not url.strip():
         raise ValueError("Enter the original listing URL.")
-    url = job_history.extract_job_url(url)
+    else:
+        url = job_history.extract_job_url(url)
     facts = parse_posting(text)
     document = {"_job_miner_manual": True, "title": facts["job_title"],
-                "url": url, "posting_text": text.strip(), "facts": facts}
+                "url": url or None, "posting_text": text.strip(), "facts": facts}
     raw = (json.dumps(document, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
-    key = job_history.job_key(url)
+    key = job_history.job_key(url) if url else "local:" + hashlib.sha256(raw).hexdigest()[:16]
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
     path = JOBS_DIR / f"JOB_manual_{hashlib.sha256(key.encode()).hexdigest()[:24]}.json"
     with job_history._database() as connection:

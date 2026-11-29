@@ -113,7 +113,7 @@ python -m job_tools.prospects export
 
 The second command writes `prospective_jobs.json` in the current directory. It does not contact Google or run an AI agent. The extractor uses explicit source fields and labels; an AI extraction step can be added later for ambiguous postings, with its proposed values checked against the source before saving.
 
-To add a job by hand, open the local saved-jobs browser (`python -m job_miner.web.app`) and click **Add job**. In the popup, enter the original listing URL and paste the posting. Lines such as `Job title:`, `Company:`, `Location:`, `Salary:`, and `Date posted:` help the parser identify facts. The full paste is saved for the detail page and resume tailoring. Unclear or missing facts remain empty; work arrangement is `unknown` unless the posting explicitly identifies it. A duplicate listing URL will not create another row.
+To add a job by hand, open the local saved-jobs browser (`python -m job_miner.web.app`) and click **Add job**. In the popup, enter the original listing URL and paste the posting. If a recruiter sent the description without a URL, select **I don't have a listing URL**. The job is saved as a manual posting without an external listing link and remains available for resume tailoring. Lines such as `Job title:`, `Company:`, `Location:`, `Salary:`, and `Date posted:` help the parser identify facts. The full paste is saved for the detail page and resume tailoring. Unclear or missing facts remain empty; work arrangement is `unknown` unless the posting explicitly identifies it. A duplicate listing URL, or identical saved content without a URL, will not create another row.
 
 #### Add jobs to a worksheet in Google Drive
 

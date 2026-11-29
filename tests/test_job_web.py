@@ -184,6 +184,42 @@ class JobWebTests(unittest.TestCase):
         self.assertIn(b"Original listing", self.client.get("/jobs/" + job_history.job_key("https://example.com/job")).data)
         self.assertEqual(self.client.get("/jobs/add").status_code, 404)
 
+    def test_recruiter_posting_without_url_supports_resume_and_backfill(self):
+        token = job_web.confirmation_signer.dumps({"add_job": True})
+        posting = "Job title: Recruiter Engineer\nCompany: Example Co\nBuild data systems."
+        data = {"token": token, "posting_text": posting, "without_url": "1",
+                "url": "https://example.com/old-selection"}
+        response = self.client.post("/jobs/add", data=data)
+        self.assertEqual(response.status_code, 302)
+        from urllib.parse import parse_qs, urlsplit
+        key = parse_qs(urlsplit(response.location).query)["added"][0]
+        self.assertTrue(key.startswith("local:"))
+        self.assertEqual(job_history.saved_job(key)[0], "")
+        loaded = job_web.load_saved_posting(key)
+        self.assertIsNone(loaded["url"])
+        self.assertEqual(loaded["posting_text"], posting)
+        detail = self.client.get(f"/jobs/{key}")
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn(b"Recruiter Engineer", detail.data)
+        self.assertNotIn(b"Original listing", detail.data)
+        self.assertIn(b"Manual", self.client.get("/?source=Manual").data)
+        self.assertEqual(self.client.post(f"/jobs/{key}/resume/confirm", data={"model": "qwen2.5:7b"}).status_code, 200)
+        self.assertEqual(prospects.backfill(), 1)
+        with job_history._database() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM prospective_jobs").fetchone()[0], 1)
+        self.assertEqual(self.client.post("/jobs/add", data=data).status_code, 400)
+        data["posting_text"] = posting + "\nDifferent opportunity."
+        self.assertEqual(self.client.post("/jobs/add", data=data).status_code, 302)
+
+    def test_recruiter_option_survives_validation_error(self):
+        token = job_web.confirmation_signer.dumps({"add_job": True})
+        response = self.client.post("/jobs/add", data={"token": token, "without_url": "1", "posting_text": ""})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"Paste a job description", response.data)
+        self.assertRegex(response.data, rb'id="add-job-without-url"[^>]+checked')
+        self.assertRegex(response.data, rb'id="add-job-url"[^>]+disabled')
+        self.assertIn(b"data-open-on-load", response.data)
+
     def test_manual_parser_keeps_missing_facts_empty(self):
         facts = manual_jobs.parse_posting(
             "Job title: Researcher\nCompany: N/A\nLocation: Not listed\nSalary: Unknown\nPosted: N/A\nResearch topics."

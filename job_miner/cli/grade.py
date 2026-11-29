@@ -139,14 +139,15 @@ def grade_schema(evidence):
     }
 
 
-def request_grade(prompt, model, evidence):
+def request_grade(prompt, model, evidence, *, think=True, on_response=None):
+    """Request a grade; optionally capture the raw response before validation."""
     response = requests.post(
         OLLAMA_URL,
         json={"model": model, "prompt": prompt, "format": grade_schema(evidence), "stream": False,
               # Release the runner and its growing prompt cache between jobs.
               # Sleeping or collecting Python garbage cannot free Ollama's RAM.
               "keep_alive": 0,
-              "think": True,
+              "think": think,
               "options": {"temperature": 0, "num_ctx": 16384, "num_predict": 8192}},
         timeout=1200,
     )
@@ -155,6 +156,8 @@ def request_grade(prompt, model, evidence):
     if not isinstance(result, dict):
         raise ValueError("Ollama returned an unexpected response")
     record_ollama_metrics(result)
+    if on_response is not None:
+        on_response(result)
     if result.get("done_reason") == "length":
         raise ValueError("Ollama stopped before finishing the grade")
     output = result.get("response")

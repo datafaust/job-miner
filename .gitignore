@@ -47,3 +47,5 @@ docs/*.pdf
 .idea/
 .vscode/
 *.swp
+
+/generated_experiments/

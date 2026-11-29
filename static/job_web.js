@@ -49,6 +49,14 @@ document.querySelectorAll("form[data-start-search]").forEach((form) => {
 });
 const addJobDialog = document.querySelector("#add-job-dialog");
 if (addJobDialog) {
+  const withoutUrl = addJobDialog.querySelector("#add-job-without-url");
+  const url = addJobDialog.querySelector("#add-job-url");
+  function updateUrlRequirement() {
+    url.required = !withoutUrl.checked;
+    url.disabled = withoutUrl.checked;
+  }
+  withoutUrl.addEventListener("change", updateUrlRequirement);
+  updateUrlRequirement();
   document.querySelector("[data-open-add-job]").addEventListener("click", () => addJobDialog.showModal());
   addJobDialog.querySelectorAll("[data-close-add-job]").forEach((button) => {
     button.addEventListener("click", () => addJobDialog.close());

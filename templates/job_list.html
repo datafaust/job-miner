@@ -38,7 +38,11 @@
     {% if add_error %}<div class="alert alert-danger" role="alert">{{ add_error }}</div>{% endif %}
     <input type="hidden" name="token" value="{{ add_token }}">
     <label class="form-label" for="add-job-url">Original listing URL</label>
-    <input class="form-control mb-3" id="add-job-url" name="url" type="url" value="{{ add_url }}" placeholder="https://example.com/jobs/123" required>
+    <input class="form-control mb-3" id="add-job-url" name="url" type="url" value="{{ add_url }}" placeholder="https://example.com/jobs/123" {% if add_without_url %}disabled{% else %}required{% endif %}>
+    <div class="form-check mb-3">
+      <input class="form-check-input" type="checkbox" id="add-job-without-url" name="without_url" value="1" {% if add_without_url %}checked{% endif %}>
+      <label class="form-check-label" for="add-job-without-url">I don't have a listing URL (for example, a recruiter sent this job).</label>
+    </div>
     <label class="form-label" for="add-job-text">Job information</label>
     <textarea class="form-control mb-3" id="add-job-text" name="posting_text" rows="14" maxlength="100000" required placeholder="Job title: Data Analyst&#10;Company: Example Co.&#10;Location: Remote&#10;Salary: $90,000–$110,000&#10;&#10;Paste the full description here.">{{ add_posting_text }}</textarea>
     <div class="d-flex justify-content-end gap-2">

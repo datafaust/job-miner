@@ -224,7 +224,7 @@ def _sort_jobs(jobs, sort, order, resume_job_ids):
 
 
 @app.get("/")
-def job_list(add_error=None, add_url="", add_posting_text=""):
+def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=False):
     last_run, search_running = search_runs.latest_runs()
     if last_run and last_run["finished_at"]:
         last_run["finished_display"] = datetime.fromisoformat(last_run["finished_at"]).astimezone().strftime("%I:%M %p %Z on %b %d, %Y")
@@ -275,6 +275,7 @@ def job_list(add_error=None, add_url="", add_posting_text=""):
         added_job=added_job,
         add_token=confirmation_signer.dumps({"add_job": True}),
         add_error=add_error, add_url=add_url, add_posting_text=add_posting_text,
+        add_without_url=add_without_url,
     )
 
 
@@ -347,10 +348,14 @@ def job_add():
     except (BadSignature, SignatureExpired):
         abort(400, "Reload the job list and try again.")
     try:
-        key = manual_jobs.save_posting(request.form.get("posting_text", ""), request.form.get("url", ""))
+        key = manual_jobs.save_posting(
+            request.form.get("posting_text", ""), request.form.get("url", ""),
+            without_url=request.form.get("without_url") == "1",
+        )
     except ValueError as error:
         return job_list(add_error=str(error), add_url=request.form.get("url", ""),
-                        add_posting_text=request.form.get("posting_text", "")), 400
+                        add_posting_text=request.form.get("posting_text", ""),
+                        add_without_url=request.form.get("without_url") == "1"), 400
     return redirect(url_for("job_list", sort="saved", order="desc", added=key))
 
 
