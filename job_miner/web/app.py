@@ -228,7 +228,8 @@ def _sort_jobs(jobs, sort, order, resume_job_ids):
 
 
 @app.get("/")
-def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=False):
+def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=False,
+             brief_error=None, brief_title="", brief_text=""):
     last_run, search_running = search_runs.latest_runs()
     if last_run and last_run["finished_at"]:
         last_run["finished_display"] = datetime.fromisoformat(last_run["finished_at"]).astimezone().strftime("%I:%M %p %Z on %b %d, %Y")
@@ -285,6 +286,8 @@ def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=Fa
         add_token=confirmation_signer.dumps({"add_job": True}),
         add_error=add_error, add_url=add_url, add_posting_text=add_posting_text,
         add_without_url=add_without_url,
+        brief_token=confirmation_signer.dumps({"resume_brief": True}),
+        brief_error=brief_error, brief_title=brief_title, brief_text=brief_text,
     )
 
 
@@ -366,6 +369,23 @@ def job_add():
                         add_posting_text=request.form.get("posting_text", ""),
                         add_without_url=request.form.get("without_url") == "1"), 400
     return redirect(url_for("job_list", sort="saved", order="desc", added=key))
+
+
+@app.post("/jobs/resume-brief")
+def resume_brief_add():
+    try:
+        data = confirmation_signer.loads(request.form.get("token", ""), max_age=3600)
+        if data.get("resume_brief") is not True:
+            abort(400)
+    except (BadSignature, SignatureExpired):
+        abort(400, "Reload the job list and try again.")
+    title = request.form.get("title", "")
+    text = request.form.get("prompt", "")
+    try:
+        key = manual_jobs.save_posting(text, input_kind="resume_brief", title=title)
+    except ValueError as error:
+        return job_list(brief_error=str(error), brief_title=title, brief_text=text), 400
+    return redirect(url_for("job_detail", job_id=key))
 
 
 @app.post("/jobs/<path:job_id>/hide")

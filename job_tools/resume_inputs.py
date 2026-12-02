@@ -89,8 +89,12 @@ def load_posting(path, *, source_url=None, source_title=None):
     """Return a normalized posting plus metadata from a source file."""
     path = Path(path).resolve()
     raw = path.read_bytes()
+    input_kind = "vacancy"
     if path.suffix.lower() == ".json":
-        source, detected_title, detected_url, text = _json_posting(json.loads(raw.decode("utf-8")))
+        document = json.loads(raw.decode("utf-8"))
+        source, detected_title, detected_url, text = _json_posting(document)
+        if document.get("_job_miner_manual") is True and document.get("input_kind") == "resume_brief":
+            input_kind = "resume_brief"
     elif path.suffix.lower() == ".txt":
         text = raw.decode("utf-8").strip()
         _required_text(text, "text")
@@ -112,6 +116,7 @@ def load_posting(path, *, source_url=None, source_title=None):
         url = extract_job_url(url)
     source_hash = hashlib.sha256(raw).hexdigest()
     return {
+        "input_kind": input_kind,
         "source": source,
         "source_file": str(path),
         "source_sha256": source_hash,

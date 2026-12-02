@@ -57,6 +57,7 @@ class ResumeInputTests(unittest.TestCase):
         self.assertEqual(posting["title"], "Engineer")
         self.assertEqual(posting["posting_text"], text)
         self.assertEqual(posting["url"], url)
+        self.assertEqual(posting["input_kind"], "vacancy")
 
     def test_cli_snapshots_sources_and_passes_model(self):
         with tempfile.TemporaryDirectory() as directory:

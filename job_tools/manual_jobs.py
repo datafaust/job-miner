@@ -69,17 +69,31 @@ def parse_posting(text):
                 remote_status=remote_status, location=location)
 
 
-def save_posting(text, url="", *, without_url=False):
+def save_posting(text, url="", *, without_url=False, input_kind="vacancy", title=""):
     """Save the original paste and parsed facts as one new job."""
+    if input_kind not in {"vacancy", "resume_brief"}:
+        raise ValueError("Choose a valid resume input type.")
+    if input_kind == "resume_brief":
+        if not isinstance(title, str) or not title.strip() or len(title.strip()) > 160:
+            raise ValueError("Enter a resume title of at most 160 characters.")
+        if not isinstance(text, str) or not text.strip() or len(text) > 100_000:
+            raise ValueError("Enter a resume prompt of at most 100,000 characters.")
+        without_url = True
     if without_url:
         url = ""
     elif not isinstance(url, str) or not url.strip():
         raise ValueError("Enter the original listing URL.")
     else:
         url = job_history.extract_job_url(url)
-    facts = parse_posting(text)
+    if input_kind == "resume_brief":
+        facts = dict.fromkeys(FIELDS)
+        facts.update(job_title=title.strip(), remote_status="unknown")
+    else:
+        facts = parse_posting(text)
     document = {"_job_miner_manual": True, "title": facts["job_title"],
                 "url": url or None, "posting_text": text.strip(), "facts": facts}
+    if input_kind == "resume_brief":
+        document["input_kind"] = input_kind
     raw = (json.dumps(document, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
     key = job_history.job_key(url) if url else "local:" + hashlib.sha256(raw).hexdigest()[:16]
     JOBS_DIR.mkdir(parents=True, exist_ok=True)

@@ -64,6 +64,15 @@ if (addJobDialog) {
   if (addJobDialog.hasAttribute("data-open-on-load")) addJobDialog.showModal();
 }
 
+const resumeBriefDialog = document.querySelector("#resume-brief-dialog");
+if (resumeBriefDialog) {
+  document.querySelector("[data-open-resume-brief]").addEventListener("click", () => resumeBriefDialog.showModal());
+  resumeBriefDialog.querySelectorAll("[data-close-resume-brief]").forEach((button) => {
+    button.addEventListener("click", () => resumeBriefDialog.close());
+  });
+  if (resumeBriefDialog.hasAttribute("data-open-on-load")) resumeBriefDialog.showModal();
+}
+
 // Confirm before queuing GPU work; cancellation never submits the form.
 document.querySelectorAll("form[data-run-fit-grade]").forEach((form) => {
   form.addEventListener("submit", (event) => {

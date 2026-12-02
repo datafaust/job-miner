@@ -73,6 +73,12 @@ Grade saved jobs:
 python -m job_miner.cli.grade --all --model openhermes
 ```
 
+To create a standing résumé or tailor one from your own directions, click **Resume from prompt**
+on the saved-jobs page. Enter a title and prompt, then save and continue to choose a model.
+The record appears under **Manual** and uses the same selection review and DOCX rendering flow.
+Bullet mode defaults to **none**, preserving original accomplishment wording. Brief directions
+control audience and emphasis; candidate facts still come only from the accomplishment inventory.
+
 Generate a resume selection using the Job ID from a saved posting's detail page, review the output, then render it:
 
 ```sh

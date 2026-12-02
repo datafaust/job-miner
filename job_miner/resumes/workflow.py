@@ -57,6 +57,7 @@ def prepare_run(posting, *, model, rewrite_mode, inventory_path=INVENTORY_PATH,
         "model": model.strip(),
         "provider": "openrouter" if is_remote(model.strip()) else "ollama",
         "generation_config": generation_config(model.strip()),
+        "input_kind": posting.get("input_kind", "vacancy"),
         "rewrite_mode": rewrite_mode,
         "prompt_version": PROMPT_VERSION,
         "prompt_file": str(prompt_path),
@@ -95,6 +96,7 @@ def generate_selection(run_dir, *, selection_dir=PROJECT_DIR / "generated_select
                 posting_text, inventory, policy + repair_feedback,
                 model=manifest["model"],
                 rewrite_mode=manifest["rewrite_mode"],
+                input_kind=manifest.get("input_kind", "vacancy"),
             )
             (run_dir / "selection_raw.txt").write_text(raw, encoding="utf-8")
             (run_dir / f"selection_raw_attempt_{attempt}.txt").write_text(raw, encoding="utf-8")

@@ -42,7 +42,7 @@
     {% endif %}
     <section class="card border-0 shadow-sm mb-4">
       <div class="card-body p-4">
-        <h2 class="h5 mb-3">Saved posting</h2>
+        <h2 class="h5 mb-3">{{ "Resume prompt" if posting and posting.input_kind == "resume_brief" else "Saved posting" }}</h2>
         {% if job.source == 'Adzuna' %}<div class="alert alert-info py-2">Adzuna provides a description snippet, not the full posting.</div>{% endif %}
         {% if posting %}
           <div class="posting-text">{{ posting.posting_text }}</div>

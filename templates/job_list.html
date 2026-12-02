@@ -9,6 +9,7 @@
   <div class="d-flex gap-2">
     <a class="btn btn-primary" href="{{ url_for('search_new') }}">New job search</a>
     <button class="btn btn-outline-primary" type="button" data-open-add-job>Add job</button>
+    <button class="btn btn-outline-primary" type="button" data-open-resume-brief>Resume from prompt</button>
   </div>
 </div>
 
@@ -48,6 +49,26 @@
     <div class="d-flex justify-content-end gap-2">
       <button class="btn btn-outline-secondary" type="button" data-close-add-job>Cancel</button>
       <button class="btn btn-primary" type="submit">Save job</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="add-job-dialog" id="resume-brief-dialog" aria-labelledby="resume-brief-title" {% if brief_error %}data-open-on-load{% endif %}>
+  <form method="post" action="{{ url_for('resume_brief_add') }}">
+    <div class="d-flex justify-content-between align-items-start gap-3 mb-2">
+      <h2 class="h4 mb-0" id="resume-brief-title">Resume from prompt</h2>
+      <button class="btn-close" type="button" data-close-resume-brief aria-label="Close"></button>
+    </div>
+    <p class="text-secondary small">Describe your target profile, audience, and priorities. You can create a standing résumé without a specific job vacancy. Next, choose a model and review the selection.</p>
+    {% if brief_error %}<div class="alert alert-danger" role="alert">{{ brief_error }}</div>{% endif %}
+    <input type="hidden" name="token" value="{{ brief_token }}">
+    <label class="form-label" for="brief-title">Resume title</label>
+    <input class="form-control mb-3" id="brief-title" name="title" maxlength="160" value="{{ brief_title }}" placeholder="Independent Senior Technology Consultant" required>
+    <label class="form-label" for="brief-prompt">Prompt</label>
+    <textarea class="form-control mb-3" id="brief-prompt" name="prompt" rows="14" maxlength="100000" required placeholder="Describe the experience to emphasize and the opportunities you want to pursue.">{{ brief_text }}</textarea>
+    <div class="d-flex justify-content-end gap-2">
+      <button class="btn btn-outline-secondary" type="button" data-close-resume-brief>Cancel</button>
+      <button class="btn btn-primary" type="submit">Save and continue</button>
     </div>
   </form>
 </dialog>

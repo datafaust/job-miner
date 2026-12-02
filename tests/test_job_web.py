@@ -220,6 +220,51 @@ class JobWebTests(unittest.TestCase):
         self.assertRegex(response.data, rb'id="add-job-url"[^>]+disabled')
         self.assertIn(b"data-open-on-load", response.data)
 
+    def test_resume_brief_saves_manual_record_and_opens_resume_controls(self):
+        self.assertIn(b"Resume from prompt", self.client.get("/").data)
+        token = job_web.confirmation_signer.dumps({"resume_brief": True})
+        prompt = (
+            "Target profile: Independent Senior Technology Consultant\n"
+            "This is a general-purpose standing résumé, not an application for a specific vacancy.\n"
+            "Prioritize NYC municipal government and PEPFAR experience.\n"
+            "Preserve factual accuracy and original accomplishment wording wherever possible."
+        )
+        data = {"token": token, "title": "Independent Senior Technology Consultant", "prompt": prompt}
+        response = self.client.post("/jobs/resume-brief", data=data)
+        self.assertEqual(response.status_code, 302)
+        key = response.location.split("/jobs/", 1)[1]
+        loaded = job_web.load_saved_posting(key)
+        self.assertEqual(loaded["input_kind"], "resume_brief")
+        self.assertEqual(loaded["source"], "manual")
+        self.assertEqual(loaded["posting_text"], prompt)
+        self.assertIsNone(loaded["url"])
+        detail = self.client.get(response.location)
+        self.assertEqual(detail.status_code, 200)
+        self.assertIn(b"Resume prompt", detail.data)
+        self.assertIn(b'value="none" selected', detail.data)
+        self.assertIn(b"Independent Senior Technology Consultant", self.client.get("/?source=Manual").data)
+        with job_history._database() as connection:
+            row = connection.execute("SELECT company, location, salary_range FROM prospective_jobs WHERE job_key = ?", (key,)).fetchone()
+        self.assertEqual(row, (None, None, None))
+        self.assertEqual(self.client.post(f"/jobs/{key}/resume/confirm", data={"model": "qwen2.5:7b"}).status_code, 200)
+        self.assertEqual(prospects.backfill(), 1)
+        self.assertEqual(self.client.post("/jobs/resume-brief", data=data).status_code, 400)
+
+
+    def test_resume_brief_rejects_bad_token_and_preserves_invalid_form(self):
+        self.assertEqual(self.client.post("/jobs/resume-brief", data={"title": "Consultant", "prompt": "Use Python"}).status_code, 400)
+        wrong_token = job_web.confirmation_signer.dumps({"add_job": True})
+        self.assertEqual(self.client.post("/jobs/resume-brief", data={"token": wrong_token}).status_code, 400)
+        token = job_web.confirmation_signer.dumps({"resume_brief": True})
+        for title, prompt in [("", "<script>alert(1)</script>"), ("Consultant", ""), ("x" * 161, "Use Python")]:
+            with self.subTest(title=title):
+                response = self.client.post("/jobs/resume-brief", data={"token": token, "title": title, "prompt": prompt})
+                self.assertEqual(response.status_code, 400)
+                self.assertRegex(response.data, rb'id="resume-brief-dialog"[^>]+data-open-on-load')
+                self.assertNotIn(b"<script>alert(1)</script>", response.data)
+        self.assertEqual(job_web._saved_jobs(), [])
+
+
     def test_manual_parser_keeps_missing_facts_empty(self):
         facts = manual_jobs.parse_posting(
             "Job title: Researcher\nCompany: N/A\nLocation: Not listed\nSalary: Unknown\nPosted: N/A\nResearch topics."
