@@ -727,6 +727,10 @@ def resume_cancel(task_id):
     return redirect(url_for("resume_status", task_id=task_id))
 
 
+from job_miner.web.dashboard import register as register_dashboard
+register_dashboard(app)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Browse saved Job Miner postings locally.")
     parser.add_argument("--host", default="127.0.0.1")

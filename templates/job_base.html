@@ -16,6 +16,10 @@
         <div class="fw-bold fs-5 lh-1">Job Miner</div>
         <div class="small text-secondary mt-1">Saved jobs</div>
       </div>
+      <nav class="ms-auto d-flex gap-3" aria-label="Main navigation">
+        <a href="{{ url_for('job_list') }}">Jobs</a>
+        <a href="{{ url_for('dashboard') }}"{% if request.endpoint == 'dashboard' %} aria-current="page"{% endif %}>Dashboard</a>
+      </nav>
     </div>
   </header>
   <main class="container-fluid px-4 pb-5">

@@ -1,0 +1,33 @@
+{% extends "job_base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block head %}
+<style>
+  .application-row { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 3rem; gap: 1rem; align-items: center; }
+  .application-track { background: var(--bs-tertiary-bg, #f0f2f5); border-radius: .25rem; overflow: hidden; }
+  .application-bar { height: 1.5rem; background: var(--bs-primary, #0d6efd); }
+</style>
+{% endblock %}
+{% block content %}
+<h1 class="h2 mb-4">Dashboard</h1>
+<section class="card border-0 shadow-sm">
+  <div class="card-body p-4">
+    <h2 class="h5" id="application-chart-title">Jobs applied to by date</h2>
+    <p class="text-secondary">{{ total }} application{{ '' if total == 1 else 's' }} recorded. Uses the application date saved on each job.</p>
+    {% if counts %}
+    <figure class="mb-0" aria-labelledby="application-chart-title">
+      <ul class="list-unstyled d-grid gap-3 mb-0">
+        {% for day, count in counts %}
+        <li class="application-row">
+          <time datetime="{{ day }}">{{ day }}</time>
+          <div class="application-track" aria-hidden="true"><div class="application-bar" style="width: {{ 100 * count / maximum }}%"></div></div>
+          <span>{{ count }}<span class="visually-hidden"> application{{ '' if count == 1 else 's' }}</span></span>
+        </li>
+        {% endfor %}
+      </ul>
+    </figure>
+    {% else %}
+    <p class="mb-0">No applications recorded yet. Mark a job as applied to start tracking.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
