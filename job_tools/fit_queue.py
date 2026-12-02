@@ -11,6 +11,7 @@ from job_miner.paths import PROJECT_DIR
 from job_tools.resume_inputs import load_posting
 from job_tools import resume_models
 from job_tools.fit_pacing import provider_deadline
+from job_tools.frontend_location import excludes_new_york_location
 
 DEFAULT_MODEL = 'openrouter/deepseek/deepseek-v4.1-flash-1017'
 PRIORITIES = ('highest', 'high', 'normal', 'low')
@@ -35,6 +36,7 @@ def inspect_queue(connection, *, model, inventory_hash, prompt_version, now=None
     cooldown = connection.execute('SELECT next_allowed FROM fit_batch_state WHERE id=1').fetchone() if 'fit_batch_state' in tables else None
     cursor = connection.execute('''SELECT p.job_key, p.url, p.detail_file, p.processed_at,
         p.hidden_at, p.closed_archived_at, p.applied_on, a.availability, j.posted_at,
+        j.location, j.remote_status,
         g.model, g.posting_sha256, g.inventory_sha256, g.prompt_version
         FROM processed_jobs p LEFT JOIN job_availability a USING (job_key)
         LEFT JOIN prospective_jobs j USING (job_key)
@@ -49,6 +51,8 @@ def inspect_queue(connection, *, model, inventory_hash, prompt_version, now=None
             ('applied_on', 'already_applied')) if row[field]), None)
         if reason is None and row['availability'] == 'closed':
             reason = 'confirmed_closed'
+        if reason is None and excludes_new_york_location(row):
+            reason = 'incompatible_location'
         if reason is None and ungraded_only and row['model'] is not None:
             reason = 'already_graded'
         if reason is None and failures.get(row['job_key'], 0) > now.timestamp():

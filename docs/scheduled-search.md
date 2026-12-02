@@ -104,6 +104,14 @@ The shared lock still prevents overlapping workers and duplicate spending.
 
 Automatic batches and `grade --all` exclude hidden, archived, already-applied,
 and confirmed closed jobs. Unknown and unchecked availability remain eligible.
+
+Automatic batches also apply the saved-job list's conservative New York location
+filter. A recognized incompatible remote/hybrid location is excluded with reason
+`incompatible_location`, including the expanded Kuala Lumpur administrative
+address. Unknown, US-wide, worldwide and mixed locations remain eligible. The
+filter uses location metadata, not country mentions in the description; saved
+grades and manual single-job overrides are retained.
+
 Never-graded jobs precede reassessments. Within each group, possibly closed jobs
 come after other availability states and are flagged for verification first;
 then posting ages 0–14, 15–30, 31–60, and over 60 days receive highest, high,

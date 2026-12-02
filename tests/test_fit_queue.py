@@ -65,6 +65,30 @@ class FitQueueTests(unittest.TestCase):
         self.assertEqual([e['job_key'] for e in queue], [keys[n] for n in ('fresh', 'high', 'normal', 'old', 'reassess')])
         self.assertEqual(report['reassessment'], 1)
 
+    def test_location_filter_matches_display_and_preserves_manual_override(self):
+        labels = {
+            'malaysia': 'Kuala Lumpur, Kuala Lumpur, Wilayah Persekutuan Kuala Lumpur, Malaysia',
+            'uk': 'UK Only', 'ny': 'New York, NY', 'us': 'United States',
+            'worldwide': 'Worldwide', 'unknown': None,
+            'mixed': 'Kuala Lumpur, Malaysia; Remote US',
+        }
+        keys = {}
+        for name, location in labels.items():
+            keys[name], _ = self.save(name)
+            with job_history._database() as db:
+                db.execute('''INSERT INTO prospective_jobs
+                    (job_key, job_title, remote_status, location) VALUES (?, ?, ?, ?)''',
+                    (keys[name], name, 'remote', location))
+        expected = {keys[name] for name in ('ny', 'us', 'worldwide', 'unknown', 'mixed')}
+        for policy in ({}, {'force': True}, {'ungraded_only': True}):
+            with self.subTest(policy=policy):
+                queue, report = self.inspect(**policy)
+                self.assertEqual({e['job_key'] for e in queue}, expected)
+                self.assertEqual(report['by_reason']['incompatible_location'], 2)
+        with patch.object(grade, 'request_grade', return_value=self.model_grade()) as request:
+            self.assertEqual(grade.main(['--job', keys['malaysia']]), 0)
+            request.assert_called_once()
+
     def test_model_only_change_does_not_queue_historical_grades(self):
         key, path = self.save('graded')
         with patch.object(grade, 'request_grade', side_effect=lambda *a: self.model_grade()):
