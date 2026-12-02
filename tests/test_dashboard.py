@@ -47,8 +47,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('3 applications recorded.', page)
         self.assertEqual(page.count('<li class="application-row">'), 2)
         self.assertLess(page.index('datetime="2026-12-01"'), page.index('datetime="2026-12-02"'))
-        self.assertIn('width: 100.0%', page)
-        self.assertIn('width: 50.0%', page)
+        self.assertIn('height: 100.0%', page)
+        self.assertIn('height: 50.0%', page)
         self.assertIn('>2<span class="visually-hidden"> applications', page)
         self.assertIn('>1<span class="visually-hidden"> application', page)
 
