@@ -12,6 +12,67 @@ from job_tools import job_history
 from job_miner.web.app import app
 
 
+class FitGraderPromptTests(unittest.TestCase):
+    def setUp(self):
+        self.posting = {"posting_text": "Build healthcare APIs; clinical expertise preferred."}
+        self.inventory = {
+            "skills": [{"original_text": "Python and SQL"}],
+            "certifications": [{"original_text": "Cloud certification"}],
+            "education": [{"degree": "Computer Science"}],
+            "experience": [{"accomplishments": [{
+                "id": "API-001", "original_text": "Built retail APIs and ETL pipelines.",
+                "tags": ["unverified healthcare expertise"],
+            }]}],
+        }
+        self.evidence = fit_grader.inventory_evidence(self.inventory)
+        self.prompt = fit_grader.build_prompt(self.posting, self.inventory, self.evidence)
+        self.rubric = self.prompt.split("\n\nJOB POSTING:\n", 1)[0]
+
+    def test_transferable_credit_keeps_exact_experience_and_specialist_limits(self):
+        for instruction in (
+            "Credit transferable capability across industries",
+            "APIs, ETL/data pipelines, backend systems, architecture, testing, analytics platforms, cloud systems",
+            "Explain the capability supported by the cited evidence and its relevance",
+            "industry, product, customer environment, or technology; do not claim such experience without explicit evidence",
+            "specialized experience absent from the evidence, mark it partial or gap",
+            "Do not add a separate domain gap or penalize a different industry merely because the employer names its domain",
+        ):
+            with self.subTest(instruction=instruction):
+                self.assertIn(instruction, self.rubric)
+        self.assertNotIn("A missing role-specific domain is a meaningful gap", self.rubric)
+
+    def test_preferred_qualifications_unknown_eligibility_and_stretch_roles(self):
+        for instruction in (
+            "Distinguish required/core qualifications from preferred qualifications in the reasons and score",
+            "should normally have less impact than missing central responsibilities",
+            "location, work authorization, graduation date, clearance status",
+            "Mention unresolved eligibility in the summary for verification, without a failed requirement row or score penalty solely for missing information",
+            "substantial relevant capability can coexist with clearly stated gaps",
+            "Weigh gaps by their importance to the core work",
+        ):
+            with self.subTest(instruction=instruction):
+                self.assertIn(instruction, self.rubric)
+
+    def test_prompt_preserves_source_data_and_response_contract(self):
+        rubric, data = self.prompt.split("\n\nJOB POSTING:\n", 1)
+        posting, data = data.split("\n\nCANDIDATE BACKGROUND:\n", 1)
+        background, evidence = data.split("\n\nACCOMPLISHMENT EVIDENCE:\n", 1)
+        self.assertEqual(posting, self.posting["posting_text"])
+        self.assertEqual(json.loads(background), {
+            "skills": ["Python and SQL"], "certifications": ["Cloud certification"],
+            "education": self.inventory["education"],
+        })
+        self.assertEqual(json.loads(evidence), self.evidence)
+        self.assertNotIn("unverified healthcare expertise", self.prompt)
+        self.assertIn("Use only accomplishment IDs in the evidence map", rubric)
+        self.assertIn("mark it gap and use an empty evidence_ids list", rubric)
+        shape = rubric.split("Return JSON only, with this shape: ", 1)[1].split(". Include", 1)[0]
+        contract = json.loads(shape.replace('integer', '0'))
+        self.assertEqual(set(contract), {"score", "summary", "requirements"})
+        self.assertEqual(set(contract["requirements"][0]),
+                         {"requirement", "status", "evidence_ids", "reason"})
+
+
 class FitGraderTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -81,6 +142,22 @@ class FitGraderTests(unittest.TestCase):
         schema = fit_grader.grade_schema({"BAO-001": "Built a platform"})
         allowed = schema["properties"]["requirements"]["items"]["properties"]["evidence_ids"]["items"]["enum"]
         self.assertEqual(allowed, ["BAO-001"])
+
+    def test_prompt_version_change_regrades_cached_job(self):
+        key, _ = self.save("cached")
+        with patch.object(fit_grader, "request_grade", side_effect=lambda *args: self.model_grade()) as model:
+            with patch.object(fit_grader, "PROMPT_VERSION", "fit-grader-v4"):
+                self.assertEqual(fit_grader.main(["--job", key, "--model", "local-model"]), 0)
+            self.assertEqual(fit_grader.main(["--job", key, "--model", "local-model"]), 0)
+            self.assertEqual(model.call_count, 2)
+
+    def test_score_tier_boundaries_are_preserved(self):
+        for score, tier in ((0, "weak"), (49, "weak"), (50, "possible"),
+                            (74, "possible"), (75, "strong"), (100, "strong")):
+            with self.subTest(score=score):
+                grade = self.model_grade()
+                grade["score"] = score
+                self.assertEqual(fit_grader.validate_grade(grade, {"BAO-001": "Built a platform"})["tier"], tier)
 
     def test_openrouter_request_and_invalid_responses(self):
         expected = self.model_grade()

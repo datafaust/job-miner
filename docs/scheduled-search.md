@@ -51,33 +51,90 @@ successful observations at least six hours apart before being marked closed.
 
 ## Paced fit grading
 
-The user crontab polls every minute:
+Automatic fit grading runs every ten minutes from midnight through 06:50 in the
+host's America/New_York timezone. Each invocation attempts up to ten eligible,
+never-graded jobs using the same DeepSeek model and rubric as manual grading:
 
 ```cron
-* * * * * cd /home/fausto/apps/job-miner && /home/fausto/apps/job-miner/.venv/bin/python -u -m job_miner.cli.grade_batch --model qwen3.5-27b-16k:latest --monitor-gpu >> /home/fausto/apps/job-miner/generated_search_requests/grading-cron.log 2>&1
+*/10 0-6 * * * cd /home/fausto/apps/job-miner && /home/fausto/apps/job-miner/.venv/bin/python -u -m job_miner.cli.grade_batch --ungraded-only >> /home/fausto/apps/job-miner/generated_search_requests/grading-cron.log 2>&1
 ```
 
-The worker takes `generated_search_requests/grading.lock` internally; do not wrap
-it in another flock on that path. Each batch attempts at most 10 grades and stops
-starting requests after 300 seconds, letting the current request finish. SQLite
-persists a 600-second cooldown after completion. Polling adds up to one minute.
-A killed worker leaves a conservative reservation of the 1,200-second request
-timeout plus cooldown from its last request start.
+`--ungraded-only` excludes every existing grade, even when its posting, inventory,
+model, or rubric has changed. It cannot be combined with `--force`. Jobs still in
+the failure retry window wait until that expires. Repeated bounded runs work
+through the remaining queue; a busy grading lock skips that invocation. Running
+requests may finish after the overnight window. Cron must be running and the
+host awake. Inspect the remaining overnight queue without inference using:
 
-Visible never-graded jobs go first, then previously graded jobs, oldest saved first.
-Unchanged inputs/model/prompt are skipped without consuming an attempt. Failed
-jobs are deferred 24 hours, including if their inputs change during that interval.
-Ollama must be running; each request retains `keep_alive: 0` to unload afterward.
+```sh
+.venv/bin/python -m job_miner.cli.grade_batch --ungraded-only --dry-run
+```
+
+Remove `--dry-run` only when grading is intended. `--model` still selects another
+Ollama or OpenRouter model. The default is
+`openrouter/deepseek/deepseek-v4.1-flash-1017` with `fit-grader-v5`, reusing the
+completed human-labeled evaluation's production transport (temperature 0,
+JSON object response, 8192 output tokens) and existing 50/75 tier thresholds.
+
+The worker takes `generated_search_requests/grading.lock` internally; do not wrap
+it in another flock on that path. `config/workflow_limits.json` controls
+`fit_grading_batch_size`, retaining the existing default of 10. `--limit N`
+overrides it for one run. OpenRouter batches process up to that limit without a
+five-minute time window, fixed delay between requests, or post-batch cooldown.
+They ignore existing local GPU cooldown reservations and never modify them.
+`--monitor-gpu` has no effect on OpenRouter batches.
+
+Local Ollama batches retain the 300-second window, 600-second GPU cooldown, and
+crash reservation of the 1,200-second request timeout plus cooldown. Both kinds
+retain the per-job 24-hour failure retry guard for invalid grades and other job
+failures; this prevents repeated spending on broken inputs rather than pacing
+successful requests.
+
+OpenRouter does not impose a fixed platform request cap on paid models; upstream
+providers and free models can still impose limits. See the official
+[limits](https://openrouter.ai/docs/api_reference/limits) and
+[error handling](https://openrouter.ai/docs/api_reference/errors-and-debugging)
+documentation. When OpenRouter responds with 429, 503, or 402 and `Retry-After`,
+the worker persists that provider-directed deadline per model, stops the batch,
+and honors it on subsequent attempts (including manual single-job requests).
+Authentication/credit/rate/availability errors stop the batch instead of issuing
+more requests for other jobs. No automatic inference retry or invented fixed
+backoff is added; these provider failures do not receive the per-job 24-hour guard.
+The shared lock still prevents overlapping workers and duplicate spending.
+
+Automatic batches and `grade --all` exclude hidden, archived, already-applied,
+and confirmed closed jobs. Unknown and unchecked availability remain eligible.
+Never-graded jobs precede reassessments. Within each group, possibly closed jobs
+come after other availability states and are flagged for verification first;
+then posting ages 0–14, 15–30, 31–60, and over 60 days receive highest, high,
+normal, and low priority. Unknown dates receive normal priority. There is no age
+cutoff. Saved time and job ID break ties deterministically.
+
+Posting, inventory, and rubric fingerprints still trigger reassessment; changing
+only the model does not queue historical grades. Explicit `--force` permits
+bounded regrading while retaining lifecycle exclusions and retry cooldowns.
+Single-job CLI and browser requests retain manual overrides. Invalid or failed
+grades never overwrite a saved grade or hide a job; failures remain in manual
+request status and the retry queue, and invalid posting inputs are reported for
+manual review.
+
+`--dry-run` opens SQLite read-only before creating any lock or state tables,
+loads local posting files, and reports eligible/excluded counts by reason and
+priority, reassessments, verification recommendations, and the next batch bound.
+It performs no grading or network requests. For local models, Ollama must be
+running when executing grades; requests retain `keep_alive: 0` to unload afterward.
 
 The worker does not change GPU power or temperature limits and requires no sudo
 permission.
 
-Manual `job_miner.cli.grade --job` / `--all` retain their original behavior and
-bypass batch pacing.
+Manual `job_miner.cli.grade --job` bypasses lifecycle eligibility and local GPU
+pacing. `--all` uses the same bounded batch policy as `grade_batch`. Browser
+single-job requests bypass lifecycle gating, share the batch lock, and apply only
+the selected model's pacing policy.
 
 ### Optional GPU monitoring
 
-`--monitor-gpu` enables a background thread in the batch process using the
+For local models, `--monitor-gpu` enables a background thread using the
 read-only NVIDIA NVML API (`nvidia-ml-py`, included in `requirements.txt`). Remove
 that flag from the cron command to disable monitoring; no service or `.env`
 change is required. Power and temperature settings are never modified.

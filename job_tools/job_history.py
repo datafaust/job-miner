@@ -155,6 +155,8 @@ def _database():
                 connection.execute("ALTER TABLE processed_jobs ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0")
             if "applied_on" not in columns:
                 connection.execute("ALTER TABLE processed_jobs ADD COLUMN applied_on TEXT")
+            if "closed_archived_at" not in columns:
+                connection.execute("ALTER TABLE processed_jobs ADD COLUMN closed_archived_at TEXT")
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS job_summaries (
                     job_key TEXT PRIMARY KEY REFERENCES processed_jobs(job_key),

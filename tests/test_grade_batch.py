@@ -90,3 +90,42 @@ class GradeBatchTests(unittest.TestCase):
         with patch.object(batch, 'PROJECT_DIR', self.root), patch.object(batch, 'run_batch', return_value=0) as run:
             self.assertEqual(batch.main(['--model', 'model', '--monitor-gpu']), 0)
             run.assert_called_once_with('model', monitor_gpu=True)
+
+    def test_remote_ignores_local_cooldown_time_budget_and_monitoring(self):
+        from job_tools.fit_queue import DEFAULT_MODEL
+        batch.initialize_state()
+        with job_history._database() as db:
+            db.execute('INSERT INTO fit_batch_state VALUES (1, ?)', (batch.time.time() + 1800,))
+            deadline = db.execute('SELECT next_allowed FROM fit_batch_state').fetchone()
+        for index in range(4):
+            self.save(f'remote-{index}')
+        with patch.object(batch.grade, 'request_grade', side_effect=lambda *a: self.model_grade()) as request, patch.object(
+            batch, 'GradeMonitor'
+        ) as monitor, patch.object(batch.time, 'monotonic', side_effect=[0, 1000, 2000, 3000]):
+            self.assertEqual(batch.run_batch(DEFAULT_MODEL, monitor_gpu=True, limit=3), 0)
+            self.assertEqual(request.call_count, 3)
+            # No pause before the next batch, including when the local GPU is cooling.
+            self.assertEqual(batch.run_batch(DEFAULT_MODEL, limit=3), 0)
+            self.assertEqual(request.call_count, 4)
+            monitor.assert_not_called()
+        with job_history._database() as db:
+            self.assertEqual(db.execute('SELECT next_allowed FROM fit_batch_state').fetchone(), deadline)
+
+    def test_remote_provider_retry_after_stops_batch_without_gpu_cooldown(self):
+        from job_tools.fit_queue import DEFAULT_MODEL
+        import requests
+        self.save('remote-first')
+        self.save('remote-second')
+        response = requests.Response()
+        response.status_code = 429
+        response.headers['Retry-After'] = '120'
+        error = requests.HTTPError('rate limited', response=response)
+        with patch.object(batch.grade, 'request_grade', side_effect=error) as request:
+            self.assertEqual(batch.run_batch(DEFAULT_MODEL), 1)
+            request.assert_called_once()
+            self.assertEqual(batch.run_batch(DEFAULT_MODEL), 0)
+            request.assert_called_once()
+        with job_history._database() as db:
+            self.assertIsNone(db.execute('SELECT next_allowed FROM fit_batch_state').fetchone())
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM fit_batch_failures').fetchone()[0], 0)
+            self.assertGreater(db.execute('SELECT retry_after FROM fit_provider_backoff').fetchone()[0], batch.time.time())

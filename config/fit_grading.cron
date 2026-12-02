@@ -1,0 +1,3 @@
+# Job Miner: DeepSeek grading every ten minutes overnight (host America/New_York).
+# Worker takes grading.lock and excludes all existing fit grades.
+*/10 0-6 * * * cd /home/fausto/apps/job-miner && /home/fausto/apps/job-miner/.venv/bin/python -u -m job_miner.cli.grade_batch --ungraded-only >> /home/fausto/apps/job-miner/generated_search_requests/grading-cron.log 2>&1

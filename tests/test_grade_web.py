@@ -161,3 +161,46 @@ class GradeWebTests(unittest.TestCase):
             response = self.client.get('/fit-grade/' + status['task_id'])
         self.assertIn(b'The grading worker stopped', response.data)
         self.assertEqual(tasks.read_status(task_dir)['state'], 'failed')
+
+    def test_remote_worker_bypasses_and_preserves_local_gpu_cooldown(self):
+        from job_tools.fit_queue import DEFAULT_MODEL
+        worker.grade_batch.initialize_state()
+        with job_history._database() as db:
+            db.execute('INSERT INTO fit_batch_state VALUES (1, ?)', (worker.time.time()+1800,))
+            before = db.execute('SELECT next_allowed FROM fit_batch_state').fetchone()
+        task_dir = self.queued_task()
+        status = tasks.read_status(task_dir)
+        status['model'] = DEFAULT_MODEL
+        tasks.write_status(task_dir, status)
+        with patch.object(worker.time, 'sleep', side_effect=AssertionError('Unexpected sleep')), patch.object(
+            worker.grade, 'request_grade', return_value=test_fit_grader.FitGraderTests.model_grade()
+        ) as request:
+            worker.run(task_dir)
+            request.assert_called_once()
+        self.assertEqual(tasks.read_status(task_dir)['state'], 'completed')
+        with job_history._database() as db:
+            self.assertEqual(db.execute('SELECT next_allowed FROM fit_batch_state').fetchone(), before)
+
+    def test_remote_worker_waits_only_for_provider_deadline(self):
+        from job_tools.fit_queue import DEFAULT_MODEL
+        from job_tools.fit_pacing import record_provider_error
+        from tests.test_fit_pacing import FitPacingTests
+        worker.grade_batch.initialize_state()
+        with job_history._database() as db:
+            record_provider_error(db, DEFAULT_MODEL, FitPacingTests.error(429, '120'))
+        task_dir = self.queued_task()
+        status = tasks.read_status(task_dir)
+        status['model'] = DEFAULT_MODEL
+        tasks.write_status(task_dir, status)
+        def provider_ready(seconds):
+            self.assertGreater(seconds, 0)
+            with job_history._database() as db:
+                db.execute('UPDATE fit_provider_backoff SET retry_after=0')
+        with patch.object(worker.time, 'sleep', side_effect=provider_ready) as sleep, patch.object(
+            worker.grade, 'request_grade', return_value=test_fit_grader.FitGraderTests.model_grade()
+        ):
+            worker.run(task_dir)
+            sleep.assert_called_once()
+        self.assertEqual(tasks.read_status(task_dir)['state'], 'completed')
+        with job_history._database() as db:
+            self.assertIsNone(db.execute('SELECT next_allowed FROM fit_batch_state').fetchone())

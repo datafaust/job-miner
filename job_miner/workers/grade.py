@@ -1,4 +1,4 @@
-"""Run one requested fit grade, sharing the scheduled grader's lock and cooldown."""
+"""Run one requested fit grade, sharing the lock and model-appropriate pacing."""
 import fcntl
 import hashlib
 import os
@@ -9,6 +9,7 @@ import time
 from job_miner.cli import grade, grade_batch
 from job_tools import grade_web_tasks as tasks
 from job_tools import job_history
+from job_tools.fit_pacing import provider_deadline, record_provider_error
 
 
 def run(task_dir):
@@ -24,6 +25,7 @@ def run(task_dir):
             return
         status['pid'] = os.getpid()
         tasks.write_status(task_dir, status)
+        remote = grade.resume_models.is_remote(status['model'])
         attempted = False
         try:
             grade_batch.initialize_state()
@@ -33,7 +35,8 @@ def run(task_dir):
                 while True:
                     with job_history._database() as connection:
                         row = connection.execute('SELECT next_allowed FROM fit_batch_state WHERE id = 1').fetchone()
-                    remaining = row[0] - time.time() if row else 0
+                        deadline = provider_deadline(connection, status['model']) if remote else (row[0] if row else 0)
+                    remaining = deadline - time.time()
                     if remaining <= 0:
                         break
                     time.sleep(min(remaining, 30))
@@ -43,9 +46,10 @@ def run(task_dir):
                 try:
                     inventory_bytes = grade.INVENTORY_PATH.read_bytes()
                     inventory = grade.yaml.safe_load(inventory_bytes)
-                    with job_history._database() as connection:
-                        connection.execute('INSERT OR REPLACE INTO fit_batch_state VALUES (1, ?)',
-                            (time.time() + 1200 + grade_batch.COOLDOWN_SECONDS,))
+                    if not remote:
+                        with job_history._database() as connection:
+                            connection.execute('INSERT OR REPLACE INTO fit_batch_state VALUES (1, ?)',
+                                (time.time() + 1200 + grade_batch.COOLDOWN_SECONDS,))
                     attempted = True
                     _, result = grade.grade_job(status['job_id'], model=status['model'],
                         inventory=inventory, inventory_hash=hashlib.sha256(inventory_bytes).hexdigest(),
@@ -55,7 +59,7 @@ def run(task_dir):
                     status.update(state='completed', score=result['score'], tier=result['tier'],
                                   message='Fit grade saved. Open the job to review the assessment.')
                 finally:
-                    if attempted:
+                    if attempted and not remote:
                         with job_history._database() as connection:
                             connection.execute('INSERT OR REPLACE INTO fit_batch_state VALUES (1, ?)',
                                                (time.time() + grade_batch.COOLDOWN_SECONDS,))
@@ -63,8 +67,9 @@ def run(task_dir):
             status.update(state='failed', message='Fit grading failed. Any previous grade is preserved.', error=str(error))
             if attempted:
                 with job_history._database() as connection:
-                    connection.execute('INSERT OR REPLACE INTO fit_batch_failures VALUES (?, ?)',
-                                       (status['job_id'], time.time() + grade_batch.FAILURE_RETRY_SECONDS))
+                    if not record_provider_error(connection, status['model'], error):
+                        connection.execute('INSERT OR REPLACE INTO fit_batch_failures VALUES (?, ?)',
+                                           (status['job_id'], time.time() + grade_batch.FAILURE_RETRY_SECONDS))
         finally:
             status['finished_at'] = tasks.now_utc()
             tasks.write_status(task_dir, status)

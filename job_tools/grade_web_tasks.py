@@ -4,9 +4,9 @@ from pathlib import Path
 
 from job_miner.paths import PROJECT_DIR
 from job_tools.resume_web_tasks import now_utc, read_status, write_status, recent_for_job
+from job_tools.fit_queue import DEFAULT_MODEL
 
 TASK_ROOT = PROJECT_DIR / 'generated_search_requests/fit_grades'
-DEFAULT_MODEL = 'qwen3.5-27b-16k:latest'
 ACTIVE_STATES = {'queued', 'running'}
 
 
