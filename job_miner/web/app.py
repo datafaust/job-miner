@@ -24,6 +24,7 @@ from job_tools import search_web_tasks as searches
 from job_tools.location import normalize_search_location
 from job_tools.frontend_location import excludes_new_york_location
 from job_tools import job_history, search_runs
+from job_tools.employment import employment_tags, LABELS as EMPLOYMENT_TYPES
 from job_tools import manual_jobs
 from job_tools import grade_web_tasks as grading
 from job_tools import resume_web_tasks as tasks
@@ -54,6 +55,7 @@ def _confirmation_secret(path):
 app = Flask(__name__, template_folder=str(PROJECT_DIR / "templates"),
             static_folder=str(PROJECT_DIR / "static"))
 app.jinja_env.filters["salary_display"] = format_salary
+app.jinja_env.globals["employment_types"] = EMPLOYMENT_TYPES
 
 confirmation_signer = URLSafeTimedSerializer(
     _confirmation_secret(PROJECT_DIR / ".job_web_secret"), salt="resume-selection")
@@ -111,7 +113,7 @@ def _detail_url(job_id, values):
         "job_detail", job_id=job_id,
         favorite=values.get("favorite", ""), application=values.get("application", ""), availability=values.get("availability", ""),
         q=values.get("q", ""), source=values.get("source", ""),
-        remote=values.get("remote", ""), page=values.get("page", "1"),
+        employment=values.get("employment", ""), remote=values.get("remote", ""), page=values.get("page", "1"),
         sort=values.get("sort", ""), order=values.get("order", ""),
     )
 
@@ -135,7 +137,7 @@ def _saved_jobs():
     with job_history._database() as connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
-            """SELECT h.job_key, h.url, h.processed_at, h.hidden_at, h.applied_on, h.is_favorite,
+            """SELECT h.job_key, h.url, h.detail_file, h.processed_at, h.hidden_at, h.applied_on, h.is_favorite,
                       COALESCE(a.availability, 'unchecked') AS availability,
                       a.checked_at, a.last_seen_open, a.evidence AS availability_evidence,
                       p.job_title, p.company, p.location, p.remote_status,
@@ -167,6 +169,7 @@ def _saved_jobs():
             except (OSError, ValueError, KeyError, UnicodeError):
                 job["title"] = "Untitled posting"
         job["remote_status"] = job["remote_status"] or "unknown"
+        job["employment_tags"] = employment_tags(job["detail_file"], job["title"])
         jobs.append(job)
     return jobs
 
@@ -246,10 +249,14 @@ def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=Fa
     if remote not in {"remote", "hybrid", "on_site", "unknown"}:
         remote = ""
 
+    employment = request.args.get("employment", "")
+    if employment not in EMPLOYMENT_TYPES:
+        employment = ""
     filtered = [
         job for job in all_jobs
         if (not query or query.casefold() in
             f"{job['title']} {job['company'] or ''}".casefold())
+        and (not employment or employment in job["employment_tags"])
         and (not source or job["source"] == source)
         and (not remote or job["remote_status"] == remote)
         and (not favorite or job["is_favorite"])
@@ -271,7 +278,7 @@ def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=Fa
         hide_tokens={job["job_key"]: confirmation_signer.dumps({"hide_job": job["job_key"]})
                      for job in visible_jobs},
         total=len(filtered), saved_total=len(all_jobs), sources=sources, availability=availability, application=application, favorite=favorite,
-        q=query, source=source, remote=remote, page=page, sort=sort, order=order,
+        employment=employment, q=query, source=source, remote=remote, page=page, sort=sort, order=order,
         page_count=page_count,
         resume_job_ids=resume_job_ids,
         added_job=added_job,
@@ -378,7 +385,7 @@ def job_hide(job_id):
             abort(404)
     return redirect(url_for(
         "job_list", favorite=request.form.get("favorite", ""), application=request.form.get("application", ""), availability=request.form.get("availability", ""), q=request.form.get("q", ""), source=request.form.get("source", ""),
-        remote=request.form.get("remote", ""), page=request.form.get("page", "1"),
+        employment=request.form.get("employment", ""), remote=request.form.get("remote", ""), page=request.form.get("page", "1"),
         sort=request.form.get("sort", ""), order=request.form.get("order", ""),
     ))
 
@@ -431,7 +438,7 @@ def job_favorite(job_id):
     if request.form.get("return_to") == "list":
         return redirect(url_for("job_list", **{
             name: request.form.get(name, "") for name in
-            ("favorite", "application", "availability", "q", "source", "remote", "page", "sort", "order")
+            ("favorite", "application", "availability", "q", "source", "employment", "remote", "page", "sort", "order")
         }))
     return redirect(_detail_url(job_id, request.form))
 
@@ -473,7 +480,7 @@ def job_detail(job_id):
     else:
         posting_error = None
     query, source, remote, page, sort, order = _list_state()
-    back_url = url_for("job_list", favorite=request.args.get("favorite", ""), application=request.args.get("application", ""), availability=request.args.get("availability", ""), q=query, source=source, remote=remote, page=page, sort=sort, order=order)
+    back_url = url_for("job_list", favorite=request.args.get("favorite", ""), application=request.args.get("application", ""), availability=request.args.get("availability", ""), employment=request.args.get("employment", ""), q=query, source=source, remote=remote, page=page, sort=sort, order=order)
     models, model_error = _available_models()
     return render_template(
         "job_detail.html", job=job, posting=posting,
@@ -489,7 +496,7 @@ def job_detail(job_id):
         today=date.today().isoformat(),
         grade_model=grading.DEFAULT_MODEL, grade_task=grading.latest_for_job(job_id),
         grade_token=confirmation_signer.dumps({"grade_job": job_id, "task_id": str(uuid4())}),
-        q=query, source=source, remote=remote, page=page, sort=sort, order=order,
+        employment=request.args.get("employment", ""), q=query, source=source, remote=remote, page=page, sort=sort, order=order,
     )
 
 

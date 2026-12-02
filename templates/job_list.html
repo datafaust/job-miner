@@ -54,7 +54,7 @@
 
 {% if added_job %}<div class="alert alert-success" role="status">Saved <a href="{{ url_for('job_detail', job_id=added_job.job_key) }}">{{ added_job.title }}</a>.</div>{% endif %}
 
-<form method="get" action="{{ url_for('job_list') }}" class="card border-0 shadow-sm mb-4" data-job-list-url="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, remote=remote, page=page, sort=sort, order=order) }}">
+<form method="get" action="{{ url_for('job_list') }}" class="card border-0 shadow-sm mb-4" data-job-list-url="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">
   <input type="hidden" name="sort" value="{{ sort }}">
   <input type="hidden" name="order" value="{{ order }}">
   <div class="card-body row g-3 align-items-end">
@@ -77,6 +77,13 @@
         <option value="hybrid" {% if remote == 'hybrid' %}selected{% endif %}>Hybrid</option>
         <option value="on_site" {% if remote == 'on_site' %}selected{% endif %}>On-site</option>
         <option value="unknown" {% if remote == 'unknown' %}selected{% endif %}>Unknown</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label" for="employment">Employment type</label>
+      <select class="form-select" id="employment" name="employment">
+        <option value="">All employment types</option>
+        {% for value, label in employment_types.items() %}<option value="{{ value }}" {% if employment == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </div>
     <div class="col-md-3">
@@ -120,7 +127,7 @@
       <thead><tr>
         {% for key, label in [('title', 'Job'), ('company', 'Company'), ('source', 'Source'), ('location', 'Location'), ('remote', 'Work arrangement'), ('salary', 'Salary'), ('posted', 'Date posted'), ('saved', 'Saved (UTC)'), ('fit', 'Fit'), ('resume', 'Resume Generated'), ('applied', 'Application')] %}
         <th scope="col" {% if sort == key %}aria-sort="{{ 'ascending' if order == 'asc' else 'descending' }}"{% endif %}>
-          <a class="sort-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, remote=remote, sort=key, order=('desc' if order == 'asc' else 'asc') if sort == key else ('desc' if key in ('posted', 'saved', 'fit', 'applied') else 'asc')) }}">{{ label }}<span class="sort-indicator" aria-hidden="true">{{ ('▲' if order == 'asc' else '▼') if sort == key else '↕' }}</span></a>
+          <a class="sort-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, sort=key, order=('desc' if order == 'asc' else 'asc') if sort == key else ('desc' if key in ('posted', 'saved', 'fit', 'applied') else 'asc')) }}">{{ label }}<span class="sort-indicator" aria-hidden="true">{{ ('▲' if order == 'asc' else '▼') if sort == key else '↕' }}</span></a>
         </th>
         {% endfor %}
         <th scope="col">Favorite</th>
@@ -128,8 +135,8 @@
       </tr></thead>
       <tbody>
       {% for job in jobs %}
-      <tr data-href="{{ url_for('job_detail', job_id=job.job_key, availability=availability, favorite=favorite, application=application, q=q, source=source, remote=remote, page=page, sort=sort, order=order) }}">
-        <td class="job-title"><a href="{{ url_for('job_detail', job_id=job.job_key, availability=availability, favorite=favorite, application=application, q=q, source=source, remote=remote, page=page, sort=sort, order=order) }}">{{ job.title }}</a><div class="small text-secondary" title="{{ job.availability_evidence or 'No availability check yet' }}{% if job.checked_at %} · Checked {{ job.checked_at }} UTC{% endif %}">{{ job.availability_label }}</div></td>
+      <tr data-href="{{ url_for('job_detail', job_id=job.job_key, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">
+        <td class="job-title"><a href="{{ url_for('job_detail', job_id=job.job_key, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">{{ job.title }}</a>{% include "employment_badges.html" %}<div class="small text-secondary" title="{{ job.availability_evidence or 'No availability check yet' }}{% if job.checked_at %} · Checked {{ job.checked_at }} UTC{% endif %}">{{ job.availability_label }}</div></td>
         <td>{{ job.company or '—' }}</td>
         <td>{{ job.source }}</td>
         <td>{{ job.location or '—' }}</td>
@@ -149,6 +156,7 @@
             <input type="hidden" name="availability" value="{{ availability }}">
             <input type="hidden" name="q" value="{{ q }}">
             <input type="hidden" name="source" value="{{ source }}">
+            <input type="hidden" name="employment" value="{{ employment }}">
             <input type="hidden" name="remote" value="{{ remote }}">
             <input type="hidden" name="page" value="{{ page }}">
             <input type="hidden" name="sort" value="{{ sort }}">
@@ -179,9 +187,9 @@
 {% if page_count > 1 %}
 <nav class="mt-4" aria-label="Job list pages">
   <ul class="pagination justify-content-end">
-    <li class="page-item {% if page == 1 %}disabled{% endif %}"><a class="page-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, remote=remote, page=page-1, sort=sort, order=order) }}">Previous</a></li>
+    <li class="page-item {% if page == 1 %}disabled{% endif %}"><a class="page-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page-1, sort=sort, order=order) }}">Previous</a></li>
     <li class="page-item disabled"><span class="page-link">Page {{ page }} of {{ page_count }}</span></li>
-    <li class="page-item {% if page == page_count %}disabled{% endif %}"><a class="page-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, remote=remote, page=page+1, sort=sort, order=order) }}">Next</a></li>
+    <li class="page-item {% if page == page_count %}disabled{% endif %}"><a class="page-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page+1, sort=sort, order=order) }}">Next</a></li>
   </ul>
 </nav>
 {% endif %}
