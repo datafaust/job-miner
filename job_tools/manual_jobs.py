@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from job_tools import job_history
+from job_tools.company import extract_company
 from job_miner.paths import PROJECT_DIR
 
 
@@ -45,6 +46,8 @@ def parse_posting(text):
         match = re.match(r"^(.+?)\s+at\s+(.+)$", title, re.I)
         if match:
             title, company = match.group(1).strip(), match.group(2).strip()
+    if not company:
+        company = extract_company(text)
     location = _optional_fact(_label(lines[:25], "location", "job location"))
     salary = _optional_fact(_label(lines[:30], "salary", "compensation", "pay range"))
     if not salary:

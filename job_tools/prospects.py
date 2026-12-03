@@ -203,15 +203,21 @@ def extract_and_save(url, detail_file):
     else:
         raise ValueError(f"Unsupported job source file: {path}")
 
-    if not (facts.get("salary_range") or "").strip():
+    if not (facts.get("salary_range") or "").strip() or not (facts.get("company") or "").strip():
+        from job_tools.company import extract_company
         from job_tools.resume_inputs import load_posting
         from job_tools.salary import extract_salary
         try:
-            salary = extract_salary(load_posting(path)["posting_text"])
+            posting = load_posting(path)
         except (OSError, ValueError, KeyError, UnicodeError):
-            salary = None
-        if salary:
-            facts["salary_range"] = salary["salary_range"]
+            posting = None
+        if posting and posting.get("input_kind") != "resume_brief":
+            if not (facts.get("company") or "").strip():
+                facts["company"] = extract_company(posting["posting_text"])
+            if not (facts.get("salary_range") or "").strip():
+                salary = extract_salary(posting["posting_text"])
+                if salary:
+                    facts["salary_range"] = salary["salary_range"]
 
     with job_history._database() as connection:
         connection.execute(
@@ -221,7 +227,7 @@ def extract_and_save(url, detail_file):
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(job_key) DO UPDATE SET
                    job_title = excluded.job_title,
-                   company = excluded.company,
+                   company = COALESCE(NULLIF(TRIM(prospective_jobs.company), ''), excluded.company),
                    salary_range = COALESCE(NULLIF(TRIM(prospective_jobs.salary_range), ''), excluded.salary_range),
                    posted_at = excluded.posted_at,
                    posted_text = excluded.posted_text,
