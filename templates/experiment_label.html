@@ -1,0 +1,60 @@
+{% extends "job_base.html" %}
+{% block title %}Label jobs · {{ sample.name }}{% endblock %}
+{% block content %}
+<div class="mx-auto" style="max-width: 960px">
+  <a class="d-inline-block mb-3" href="{{ url_for('experiments') }}">All experiments</a>
+  <p class="text-secondary">{{ sample.name }} · {{ sample.labeled }} of {{ sample.total }} labeled</p>
+  <progress class="w-100 mb-3" max="{{ sample.total }}" value="{{ sample.labeled }}" aria-label="Labeling progress">{{ sample.labeled }} of {{ sample.total }}</progress>
+  {% if sample.labeled == sample.total %}
+  <section class="alert alert-success" role="status">
+    <h1 class="h4">Labeling complete</h1>
+    <p>{{ sample.total }} of {{ sample.total }} jobs labeled.</p>
+    <ul class="mb-2">
+      {% for value, title in choices %}<li>{{ title }}: {{ sample.counts[value] }}</li>{% endfor %}
+    </ul>
+    <p>Completed labels: <code>{{ sample.path / 'labels.json' }}</code></p>
+    {% if not job %}<a class="btn btn-outline-primary" href="{{ url_for('experiment_label', name=sample.name, job=1) }}">Review labels</a>{% endif %}
+  </section>
+  {% if not job %}
+  <section class="card border-0 shadow-sm"><div class="card-body p-4">
+    <h2 class="h5">Run the evaluation from the project directory</h2>
+    <p>Prepare with the same frozen descriptions you reviewed:</p>
+    <pre class="posting-text">{{ prepare_command }}</pre>
+    <p>Then execute the prepared evaluation:</p>
+    <pre class="posting-text">{{ execute_command }}</pre>
+    <p class="mb-0 text-secondary">Execution makes paid API calls. These commands are for the CLI only. Use a new output directory if that evaluation directory already exists.</p>
+  </div></section>
+  {% endif %}
+  {% endif %}
+  {% if job %}
+  <h1 class="h3">{{ job.title }}</h1>
+  <p class="fs-5 mb-2">{{ job.company }}</p>
+  <p>{{ job.location or 'Location not stated' }}<br>{{ job.salary or 'Salary not stated' }}</p>
+  <p class="text-secondary">Job {{ index + 1 }} of {{ sample.total }} · <code>{{ job.job_key }}</code></p>
+  <section class="card border-0 shadow-sm mb-4 sticky-top">
+    <div class="card-body p-3">
+      <p class="mb-2">Current label: <strong>{{ (sample.labels[job.job_key] | replace('_', ' ') | title) if sample.labels[job.job_key] else 'Unlabeled' }}</strong></p>
+      <form method="post" action="{{ url_for('experiment_save_label', name=sample.name) }}" data-experiment-label>
+        <input type="hidden" name="token" value="{{ token }}">
+        <input type="hidden" name="job_key" value="{{ job.job_key }}">
+        <div class="d-flex flex-wrap gap-2">
+          {% for value, title in choices %}
+          <button class="btn btn-lg {{ 'btn-primary' if sample.labels[job.job_key] == value else 'btn-outline-primary' }}" type="submit" name="label" value="{{ value }}" data-label-key="{{ loop.index }}" aria-pressed="{{ 'true' if sample.labels[job.job_key] == value else 'false' }}">{{ title }} <kbd>{{ loop.index }}</kbd></button>
+          {% endfor %}
+        </div>
+      </form>
+      <nav class="d-flex flex-wrap gap-3 mt-3" aria-label="Sample navigation">
+        {% if index > 0 %}<a data-experiment-previous href="{{ url_for('experiment_label', name=sample.name, job=index) }}">Previous <kbd>Left arrow</kbd></a>{% else %}<span class="text-secondary">Previous <kbd>Left arrow</kbd></span>{% endif %}
+        {% if index + 1 < sample.total %}<a data-experiment-next href="{{ url_for('experiment_label', name=sample.name, job=index + 2) }}">Next <kbd>Right arrow</kbd></a>{% else %}<span class="text-secondary">Next <kbd>Right arrow</kbd></span>{% endif %}
+        <a href="{{ url_for('experiment_label', name=sample.name, job=skip + 1) }}">Skip</a>
+      </nav>
+    </div>
+  </section>
+  <section class="card border-0 shadow-sm"><div class="card-body p-4">
+    <h2 class="h5">Frozen job description</h2>
+    <div class="posting-text">{{ job.posting_text }}</div>
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='fit_labeling.js') }}"></script>{% endblock %}

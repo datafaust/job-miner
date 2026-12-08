@@ -1,0 +1,72 @@
+{
+  "01": {"checks": [
+    {"id":"C1","task":"Integrate and evaluate third-party AI models in working applications; relevant hands-on projects count.","essential":true},
+    {"id":"C2","task":"Manage AI provider costs, usage forecasts, quotas and capacity tradeoffs; generic performance tuning alone is insufficient."},
+    {"id":"C3","task":"Deliver API or AI-product initiatives across technical teams from requirements to release.","essential":true},
+    {"id":"C4","task":"Coordinate launch readiness, technical dependencies, testing and post-release follow-up."},
+    {"id":"C5","task":"Build scripts, API workflows and AI automation that improve team execution."}
+  ]},
+  "02": {"checks": [
+    {"id":"C1","task":"Lead substantial cross-functional initiatives from an ambiguous business problem to a delivered outcome; public-sector initiatives count.","essential":true},
+    {"id":"C2","task":"Plan delivery, track dependencies and risks, and maintain execution accountability for a program."},
+    {"id":"C3","task":"Coordinate stakeholders across departments and influence decisions."},
+    {"id":"C4","task":"Communicate data-driven findings and operational outcomes to leadership."},
+    {"id":"C5","task":"Improve operational processes with analytics, AI or automation."}
+  ]},
+  "03": {"checks": [
+    {"id":"C1","task":"Design reusable, governed data/feature pipelines using advanced Python, SQL and distributed processing.","essential":true},
+    {"id":"C2","task":"Own production predictive-ML deployment, monitoring and retraining; deploying an API or calling an LLM alone does not establish this.","essential":true},
+    {"id":"C3","task":"Participate in data warehouse or lakehouse migration and data modeling; pilots count as exposure."},
+    {"id":"C4","task":"Orchestrate dependent data-processing workflows; comparable orchestration tools count, not only Airflow."},
+    {"id":"C5","task":"Independently architect data platforms and collaborate with data scientists and platform stakeholders."}
+  ]},
+  "04": {"checks": [
+    {"id":"C1","task":"Build Python or Kotlin backend services and APIs; Python alone satisfies the language requirement.","essential":true},
+    {"id":"C2","task":"Work with cloud infrastructure, relational databases and distributed services; comparable services count."},
+    {"id":"C3","task":"Build maintainable multi-component software with testing, code review and debugging practices."},
+    {"id":"C4","task":"Collaborate with stakeholders and document engineering decisions or data workflows."},
+    {"id":"C5","task":"Contribute to reliable, scalable data infrastructure; streaming prototypes and distributed batch systems are relevant exposure. Kafka ownership is preferred, not required."}
+  ]},
+  "05": {"checks": [
+    {"id":"C1","task":"Design and build data/API integrations using Python plus another language, databases and cloud services.","essential":true},
+    {"id":"C2","task":"Translate customer or stakeholder integration needs into technical designs and delivered solutions."},
+    {"id":"C3","task":"Support customer-facing deployments, troubleshooting and technical knowledge transfer; internal stakeholder delivery is adjacent exposure."},
+    {"id":"C4","task":"Use LLM-assisted engineering and orchestrate agentic workflows; integrated AI services are exposure but not proof of enterprise multi-agent deployment."},
+    {"id":"C5","task":"Build reliable integration architectures with version control, testing and code reviews; transport/hardware projects are relevant context."}
+  ]},
+  "06": {"checks": [
+    {"id":"C1","task":"Analyze commercial deal structures, pricing and sales forecasts; generic analytics alone does not establish deal-desk capability.","essential":true},
+    {"id":"C2","task":"Guide customer quote processes, contracts and commercial terms.","essential":true},
+    {"id":"C3","task":"Coordinate sales, legal, finance and accounting to frame quotes and close deals."},
+    {"id":"C4","task":"Use sales CRM or CPQ workflows; general spreadsheets or database systems alone are insufficient."},
+    {"id":"C5","task":"Apply analytical rigor and AI automation to improve business workflows."}
+  ]},
+  "07": {"eligibility_review":"The posting explicitly requires spring 2027 graduation in finance/economics or a related field. The frozen inventory lists degrees from 2013 and 2014; the required graduation track is not established. Do not auto-prioritize without confirmation.","checks": [
+    {"id":"C1","task":"Perform financial modeling and understand fixed-income financing; statistical modeling alone is insufficient.","essential":true},
+    {"id":"C2","task":"Support structured-debt, asset-backed securities, loan-sale or other capital/funding transactions.","essential":true},
+    {"id":"C3","task":"Coordinate capital-market operational workstreams with internal and external teams."},
+    {"id":"C4","task":"Build investor or funding-counterparty relationships; general stakeholder collaboration is adjacent, not investor expertise."},
+    {"id":"C5","task":"Use spreadsheets and quantitative analysis accurately; SQL and Python are relevant advantages."}
+  ]},
+  "08": {"checks": [
+    {"id":"C1","task":"Lead customer-facing consulting, professional-services or customer-success teams; general technical team leadership is adjacent exposure.","essential":true},
+    {"id":"C2","task":"Build or oversee one-to-many customer training, education and instructional-design programs.","essential":true},
+    {"id":"C3","task":"Plan service capacity, scope and pricing with sales/finance; scaling software is not scaling a commercial service offering."},
+    {"id":"C4","task":"Manage customer adoption, satisfaction, executive relationships and service outcomes."},
+    {"id":"C5","task":"Lead people, mentor teams and coordinate cross-functional improvements; transport-industry experience is relevant context."}
+  ]},
+  "09": {"checks": [
+    {"id":"C1","task":"Develop pharmacovigilance reports and dashboards against drug-safety database models; public-health reporting alone is not the same function.","essential":true},
+    {"id":"C2","task":"Gather drug-safety reporting requirements and translate them into validated technical specifications.","essential":true},
+    {"id":"C3","task":"Design relational databases, data structures and reporting validation workflows."},
+    {"id":"C4","task":"Lead customer-facing technical implementation and workshops; stakeholder requirements work is adjacent exposure."},
+    {"id":"C5","task":"Apply generative AI and automation to improve technical delivery."}
+  ]},
+  "10": {"checks": [
+    {"id":"C1","task":"Build financial models, financial forecasts and budgets; predictive analytics alone is adjacent, not direct financial-model ownership.","essential":true},
+    {"id":"C2","task":"Analyze actual-versus-budget financial performance and explain variances to leaders."},
+    {"id":"C3","task":"Develop bank capital stress-testing and monitoring; generic risk controls or ML modeling are not capital stress tests.","essential":true},
+    {"id":"C4","task":"Build automated KPI dashboards and reporting infrastructure; income tools and operational reporting are relevant transferable work."},
+    {"id":"C5","task":"Collaborate cross-functionally and communicate quantitative findings to leadership; analytics/data-science backgrounds explicitly qualify."}
+  ]}
+}

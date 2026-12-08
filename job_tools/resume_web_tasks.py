@@ -47,6 +47,17 @@ def jobs_with_generated_resumes(*, resume_root=None):
     return job_ids
 
 
+def latest_generated_for_job(job_id):
+    """Find the latest saved DOCX for this job, regardless of newer selections."""
+    generated = [status for status in recent_for_job(job_id, limit=1000000)
+                 if status.get("resume_generated_at") and status.get("resume_file")
+                 and Path(status["resume_file"]).is_file()]
+    if not generated:
+        return None
+    latest = max(generated, key=lambda status: status["resume_generated_at"])
+    return dict(latest, resume_filename=Path(latest["resume_file"]).name)
+
+
 def recent_for_job(job_id, *, root=None, limit=5):
     root = Path(root or TASK_ROOT)
     if not root.is_dir():

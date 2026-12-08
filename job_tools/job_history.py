@@ -103,6 +103,8 @@ def job_source(key, url):
         return "Adzuna"
     if host == "remoteok.com":
         return "Remote OK"
+    if host == "weworkremotely.com":
+        return "We Work Remotely"
     if host == "remotive.com":
         return "Remotive"
     return "Other"
@@ -157,6 +159,8 @@ def _database():
                 connection.execute("ALTER TABLE processed_jobs ADD COLUMN applied_on TEXT")
             if "closed_archived_at" not in columns:
                 connection.execute("ALTER TABLE processed_jobs ADD COLUMN closed_archived_at TEXT")
+            if "keep_closed_visible" not in columns:
+                connection.execute("ALTER TABLE processed_jobs ADD COLUMN keep_closed_visible INTEGER NOT NULL DEFAULT 0")
             connection.execute(
                 """CREATE TABLE IF NOT EXISTS job_summaries (
                     job_key TEXT PRIMARY KEY REFERENCES processed_jobs(job_key),

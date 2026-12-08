@@ -49,3 +49,8 @@ docs/*.pdf
 *.swp
 
 /generated_experiments/
+/generated_cover_letter_requests/
+
+# Personal OneDrive authentication cache.
+/.onedrive_token.*
+/generated_onedrive_exports/

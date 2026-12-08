@@ -24,20 +24,39 @@ class SearchBatchTests(unittest.TestCase):
         database_patch.start()
         self.addCleanup(database_patch.stop)
 
-    @patch.object(search_batch, "run_search", side_effect=[1, 0, 124, 0])
+    @patch.object(search_batch, "run_search", side_effect=[1, 0, 124, 0, 0, 0, 0, 0])
     def test_failures_do_not_stop_remaining_searches(self, run):
         self.assertEqual(search_batch.main([]), 1)
-        self.assertEqual(run.call_count, 4)
-        combinations = {(call.args[0][-3], call.args[0][-1]) for call in run.call_args_list}
+        self.assertEqual(run.call_count, 8)
+        combinations = {(call.args[0][call.args[0].index("--location") + 1],
+                         call.args[0][call.args[0].index("--idealist-sort") + 1])
+                        for call in run.call_args_list}
         self.assertEqual(combinations, {("remote", "relevance"), ("remote", "newest"),
                                        ("nyc", "relevance"), ("nyc", "newest")})
         log = next((self.root / "generated_search_requests/batch_logs").glob("*.log"))
-        self.assertIn("2 succeeded, 2 failed", log.read_text())
+        self.assertIn("6 succeeded, 2 failed", log.read_text())
         latest, running = search_runs.latest_runs()
         self.assertFalse(running)
         self.assertEqual(latest["status"], "partial_failure")
-        self.assertEqual(latest["searches_attempted"], 4)
+        self.assertEqual(latest["searches_attempted"], 8)
         self.assertEqual(latest["searches_failed"], 2)
+
+    def test_batch_preserves_unrestricted_searches_and_adds_contract_only_passes(self):
+        commands = list(search_batch.search_commands(["data analyst", "software engineer"]))
+        self.assertEqual(len(commands), 16)
+        for title in ("data analyst", "software engineer"):
+            matching = [c for c in commands if c[c.index("--keywords") + 1] == title]
+            unrestricted = [c for c in matching if "--idealist-job-type" not in c]
+            contracts = [c for c in matching if "--idealist-job-type" in c]
+            self.assertEqual(len(unrestricted), 4)
+            self.assertEqual(len(contracts), 4)
+            expected = {("remote", "relevance"), ("remote", "newest"),
+                        ("nyc", "relevance"), ("nyc", "newest")}
+            for group in (unrestricted, contracts):
+                self.assertEqual({(c[c.index("--location") + 1], c[c.index("--idealist-sort") + 1]) for c in group}, expected)
+                self.assertTrue(all("--no-summary" in c for c in group))
+            self.assertTrue(all("--idealist-only" not in c for c in unrestricted))
+            self.assertTrue(all("--idealist-only" in c and c[c.index("--idealist-job-type") + 1] == "contract" for c in contracts))
 
     @patch.object(search_batch, "run_search")
     def test_existing_batch_is_skipped(self, run):

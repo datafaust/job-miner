@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import job_miner.cli.grade as fit_grader
+from job_miner.cli import grade_batch
 from job_tools import job_history
 from job_miner.web.app import app
 
@@ -81,6 +82,9 @@ class FitGraderTests(unittest.TestCase):
         database_patch = patch.object(job_history, "HISTORY_DB_PATH", self.root / "history.sqlite3")
         database_patch.start()
         self.addCleanup(database_patch.stop)
+        batch_directory_patch = patch.object(grade_batch, "PROJECT_DIR", self.root)
+        batch_directory_patch.start()
+        self.addCleanup(batch_directory_patch.stop)
         self.client = app.test_client()
 
     def save(self, name):

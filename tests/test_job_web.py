@@ -70,6 +70,48 @@ class JobWebTests(unittest.TestCase):
                 )
         return key
 
+    def test_location_filter_applies_to_list_counts_and_preserves_records(self):
+        fixtures = [
+            ("Excluded UK role", "UK Only", "remote"),
+            ("Excluded California role", "Remote - California, USA", "remote"),
+            ("Excluded Notion hybrid role", "San Francisco, California", "hybrid"),
+            ("Kept New York role", "Remote - NY", "remote"),
+            ("Kept unknown location", None, "remote"),
+            ("Kept multiple locations", "Remote - CA; Remote - TX", "remote"),
+            ("Kept unknown arrangement", "UK Only", "unknown"),
+            ("Kept New York hybrid role", "New York, NY", "hybrid"),
+            ("Kept unknown hybrid location", None, "hybrid"),
+            ("Kept multiple hybrid locations", "San Francisco, CA; New York, NY", "hybrid"),
+        ]
+        keys = []
+        for index, (title, location, status) in enumerate(fixtures):
+            key = self.save_idealist(f"location{index}", title)
+            keys.append(key)
+            with job_history._database() as connection:
+                connection.execute(
+                    "UPDATE prospective_jobs SET location = ?, remote_status = ? WHERE job_key = ?",
+                    (location, status, key),
+                )
+        for url in ("/", "/?remote=remote", "/?remote=hybrid", "/?q=Excluded", "/?page=99&sort=location"):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn(b"Excluded UK role", response.data)
+                self.assertNotIn(b"Excluded California role", response.data)
+                self.assertNotIn(b"Excluded Notion hybrid role", response.data)
+        page = self.client.get("/")
+        for title, _, _ in fixtures[3:]:
+            self.assertIn(title.encode(), page.data)
+        self.assertIn(b"7 postings collected", page.data)
+        self.assertIn(b"7 results", page.data)
+        # Filtering the list does not delete, hide, or break direct detail links.
+        self.assertIn(b"Excluded UK role", self.client.get(f"/jobs/{keys[0]}").data)
+        with job_history._database() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM processed_jobs").fetchone()[0], 10)
+            self.assertEqual(connection.execute(
+                "SELECT COUNT(*) FROM processed_jobs WHERE hidden_at IS NOT NULL"
+            ).fetchone()[0], 0)
+
     def test_edit_company_with_and_without_extracted_facts(self):
         for index, facts in enumerate((True, False)):
             with self.subTest(facts=facts):
@@ -143,7 +185,8 @@ class JobWebTests(unittest.TestCase):
         self.assertIn(b'<dialog class="add-job-dialog"', page.data)
         self.assertIn(b'id="add-job-url" name="url" type="url"', page.data)
         self.assertIn(b"Job information", page.data)
-        token = re.search(rb'name="token" value="([^"]+)"', page.data).group(1).decode()
+        add_dialog = re.search(rb'<dialog\b[^>]*id="add-job-dialog".*?</dialog>', page.data, re.S).group(0)
+        token = re.search(rb'name="token" value="([^"]+)"', add_dialog).group(1).decode()
         posting = "Job title: Data Analyst\nCompany: Example Co\nLocation: Remote - US\nSalary: $90,000 - $110,000\n\nAnalyze data."
         url = "https://example.com/jobs/data-analyst"
         response = self.client.post("/jobs/add", data={"token": token, "posting_text": posting, "url": url})
@@ -250,7 +293,6 @@ class JobWebTests(unittest.TestCase):
         self.assertEqual(prospects.backfill(), 1)
         self.assertEqual(self.client.post("/jobs/resume-brief", data=data).status_code, 400)
 
-
     def test_resume_brief_rejects_bad_token_and_preserves_invalid_form(self):
         self.assertEqual(self.client.post("/jobs/resume-brief", data={"title": "Consultant", "prompt": "Use Python"}).status_code, 400)
         wrong_token = job_web.confirmation_signer.dumps({"add_job": True})
@@ -263,7 +305,6 @@ class JobWebTests(unittest.TestCase):
                 self.assertRegex(response.data, rb'id="resume-brief-dialog"[^>]+data-open-on-load')
                 self.assertNotIn(b"<script>alert(1)</script>", response.data)
         self.assertEqual(job_web._saved_jobs(), [])
-
 
     def test_manual_parser_keeps_missing_facts_empty(self):
         facts = manual_jobs.parse_posting(
@@ -374,6 +415,7 @@ class JobWebTests(unittest.TestCase):
             detail = self.client.get(f"/jobs/{key}")
             self.assertIn(b'OpenRouter', detail.data)
             self.assertIn(b'id="openrouter-dialog"', detail.data)
+            self.assertIn(b'value="openrouter/qwen/qwen4-max" selected', detail.data)
             self.assertNotIn(b'name="model" required disabled', detail.data)
             local.reset_mock()
             confirm = self.client.post(f"/jobs/{key}/resume/confirm", data={"model": model})
@@ -396,6 +438,11 @@ class JobWebTests(unittest.TestCase):
         with patch.object(job_web.resume_models, "openrouter_key", return_value=""):
             self.assertEqual(self.client.get("/resume/models/openrouter").status_code, 503)
             key = self.save_idealist("f" * 32, "Engineer")
+            detail = self.client.get(f"/jobs/{key}").data
+            self.assertIn(b'value="openrouter/qwen/qwen4-max" disabled', detail)
+            resume_picker = re.search(rb'<select[^>]*id="model"[^>]*>(.*?)</select>', detail, re.S).group(1)
+            self.assertLess(resume_picker.index(b'value="openrouter/qwen/qwen4-max"'),
+                            resume_picker.index(b'value="qwen2.5:7b"'))
             response = self.client.post(f"/jobs/{key}/resume/confirm", data={"model": "openrouter/vendor/model"})
             self.assertEqual(response.status_code, 400)
             self.assertIn(b"OPENROUTER_API_KEY", response.data)

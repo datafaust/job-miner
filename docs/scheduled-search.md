@@ -4,8 +4,33 @@ Run `.venv/bin/python -m job_miner.cli.search_batch` from the repository root.
 Use `--dry-run` to print commands without searching. The script reads the top-level
 titles in `config/related_keys.json` each time it starts. Each title is searched
 for `remote` and `nyc`, with Idealist sorted by both relevance and newest.
-The sort option only affects Idealist; each invocation still searches all enabled
-sources. Ten titles produce 40 searches per batch.
+These four unrestricted searches per title still visit all enabled sources.
+The batch then adds four **Idealist-only Contract/Freelance** searches per title,
+using the same two locations and sort orders. These additional passes do not
+repeat other job boards. There are eight searches per title: 112 with the current
+14 configured role profiles. Batches take longer because of the additional browser
+searches; existing locks, timeouts and failure handling apply to both kinds of pass.
+
+The contract passes set Idealist's native `jobType=CONTRACT` filter, verified against
+the website's Contract/Freelance checkbox. `related_keys.json` continues to define
+roles and relevance signals, not employment types. Existing history deduplicates
+postings across unrestricted/contract searches, locations, sort orders and later
+batches. The filter does not bypass role-relevance checks. Idealist still reads only
+the loaded first results page; these focused passes improve contract discovery but
+do not guarantee complete coverage.
+
+To run a focused search manually:
+
+```sh
+.venv/bin/python -m job_miner.cli.search --keywords "data analyst" --location remote --no-summary --idealist-only --idealist-job-type contract --idealist-sort newest
+```
+
+`--idealist-job-type` accepts `all` (the unrestricted default) or `contract`.
+Without `--idealist-only`, it affects Idealist while other boards retain their
+normal searches. The browser's **New job search** continues to use unrestricted
+searches; employment-type selection is currently available through the CLI and
+automatically in the nightly batch. Saved-job employment-type filtering is outside
+this change; there is no database migration.
 
 Scheduled collection uses `--no-summary`. Each search has a 900-second timeout,
 configurable with `--timeout`. Failures are logged and the batch continues; its
@@ -31,7 +56,9 @@ America/New_York timezone (including daylight saving changes):
 0 22 * * * cd /home/fausto/apps/job-miner && /home/fausto/apps/job-miner/.venv/bin/python -u -m job_miner.cli.search_batch >> /home/fausto/apps/job-miner/generated_search_requests/batch-cron.log 2>&1
 ```
 
-Cron must be running and the host awake at that time. Inspect the schedule with
+No crontab change or web service restart is required for the additional contract
+passes: each new batch loads the updated code. Cron must be running and the host
+awake at that time. Inspect the schedule with
 `crontab -l`; edit it with `crontab -e`. The CLI loads the repository's `.env`.
 
 ## Nightly availability audit
@@ -48,6 +75,13 @@ those boards within the normal 24-hour cache window. `flock` prevents overlappin
 scheduled audits. Results and request output append to
 `generated_search_requests/availability-cron.log`. Missing postings still require
 successful observations at least six hours apart before being marked closed.
+After the audit, confirmed Closed jobs are automatically archived, except
+favorites, applied jobs, and jobs explicitly restored from the archive. The CLI
+prints availability counts and the number archived. Review or restore these jobs
+through **Show archived** in the frontend; **Clean up closed jobs** runs the same
+cleanup immediately using the stored availability status. Files and processed
+history are retained. A restored job becomes eligible for cleanup again only
+after a source check observes it open and it subsequently closes.
 
 ## Paced fit grading
 
@@ -179,3 +213,11 @@ whole GPU, including other applications, and one-second sampling misses brief
 spikes. Watt-hours use trapezoidal integration over observed intervals up to five
 seconds; missing samples and interval boundaries limit per-job estimates. Energy
 per successful grade includes energy spent on failed attempts in the same batch.
+
+## We Work Remotely
+
+Unrestricted remote passes also collect the general WWR RSS feed. They reuse a
+six-hour file cache and the existing role checks/history, prioritizing explicit
+contract, freelance, consulting, fractional and part-time type/title labels. WWR
+uses no browser or individual-page requests. Idealist-only passes remain scoped to
+Idealist. See [WWR usage, validation and limitations](wwr.md).

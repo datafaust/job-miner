@@ -1,0 +1,19 @@
+{% extends "job_base.html" %}
+{% block title %}Cover letter review{% endblock %}
+{% block head %}{% if task.state in ('queued', 'running') %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}<div class="narrow-page">
+<a href="{{ task.detail_url }}">← Back to posting</a>
+<h1 class="h3 mt-3">Cover letter · {{ task.state | replace('_', ' ') }}</h1>
+<p>Model: {{ task.model }}<br>Source resume: <a href="{{ url_for('resume_status', task_id=task.source_task_id) }}">{{ task.source_task_id }}</a> · {{ task.source_version }}<br>{{ task.source_resume_file }}</p>
+{% if draft %}
+<p class="alert alert-info">Review the wording, job fit and supporting evidence before submission. Structural checks do not establish factual accuracy. No independent AI review was performed.</p>
+{% for p in draft.paragraphs %}
+<div class="card card-body mb-3"><p>{{ p.text }}</p>
+{% if p.source_ids %}<details><summary>Supporting evidence</summary>{% for id in p.source_ids %}{% set e = evidence[id] %}<p class="small"><strong>{{ id }} · {{ e.context.employer or e.context.name }} · {{ e.context.title }}</strong><br>{{ e.original_text }}{% if e.selected_override %}<br>Resume wording: {{ e.selected_override }}{% endif %}</p>{% endfor %}</details>{% endif %}</div>
+{% endfor %}
+<h2 class="h5">Review notes</h2>
+<p><a class="btn btn-outline-primary" href="{{ url_for('onedrive_confirm', job_id=task.job_id) }}">Save to OneDrive</a></p>
+{% for note in draft.review_notes %}<p><strong>{{ note.type | replace('_', ' ') }}:</strong> {{ note.message }}</p>{% else %}<p>No review notes reported.</p>{% endfor %}
+<form method="post" action="{{ url_for('cover_letter_download', task_id=task.task_id) }}"><input type="hidden" name="token" value="{{ token }}"><label><input type="checkbox" name="reviewed" value="yes" required> I reviewed this draft and its evidence.</label><br><button class="btn btn-success mt-3">Download DOCX</button></form>
+{% else %}<p>{{ task.message or task.stage or 'Waiting for worker to start' }}</p>{% for error in diagnostics %}<p class="text-danger">{{ error }}</p>{% endfor %}{% endif %}
+</div>{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "job_base.html" %}
+{% block title %}Confirm cover letter{% endblock %}
+{% block content %}<div class="narrow-page card card-body">
+<h1 class="h3">Confirm cover letter generation</h1>
+<p>{{ job.title }}{% if job.company %} at {{ job.company }}{% endif %}</p>
+<p>Model: <strong>{{ model }}</strong><br>Source resume: {{ source.task_id }} · {{ source.resume_generated_at }}</p>
+<p>The saved posting and selected evidence will generate a draft for your review. One repair request is allowed if structural checks fail.</p>
+{% if remote_model %}<p class="alert alert-info">The posting, selected evidence, summary and skills will be sent through OpenRouter to the selected provider. Candidate name and contact details are withheld. API charges may apply.</p>{% endif %}
+<form method="post" action="{{ url_for('cover_letter_start') }}"><input type="hidden" name="token" value="{{ token }}"><button class="btn btn-primary">Confirm and start</button> <a href="{{ url_for('job_detail', job_id=job.job_key) }}">Cancel</a></form>
+</div>{% endblock %}

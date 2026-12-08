@@ -1,4 +1,4 @@
-"""Provider configuration and discovery for resume generation only."""
+"""Provider configuration and discovery for resume and cover letter generation."""
 
 import os
 import re
@@ -74,7 +74,8 @@ def openrouter_models():
             models.append({"id": f"openrouter/{slug}", "name": item.get("name") or slug,
                            "context_length": item.get("context_length"),
                            "prompt_price": pricing.get("prompt"),
-                           "completion_price": pricing.get("completion")})
+                           "completion_price": pricing.get("completion"),
+                           "structured_outputs": "structured_outputs" in (item.get("supported_parameters") or [])})
         _catalog = sorted(models, key=lambda item: item["name"].casefold())
         _catalog_expires = time.monotonic() + 300
         return _catalog
@@ -85,3 +86,12 @@ def openrouter_models():
 def validate_remote_model(model):
     if not any(item["id"] == model for item in openrouter_models()):
         raise ValueError("Choose an available OpenRouter text model.")
+
+
+def cover_letter_model(explicit=None, source_model=None):
+    """User choice > task default > source resume > application default."""
+    load_dotenv(PROJECT_DIR / '.env', override=False)
+    return next(value.strip() for value in (
+        explicit, os.environ.get('COVER_LETTER_MODEL'), source_model,
+        os.environ.get('DEFAULT_MODEL'), 'openhermes',
+    ) if isinstance(value, str) and value.strip())

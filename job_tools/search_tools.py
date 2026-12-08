@@ -11,7 +11,10 @@ from job_tools.location import normalize_search_location
 from job_tools.workflow_config import LIMITS
 from selenium.webdriver.support.ui import WebDriverWait
 
-def idealist_search_url(query, location, sort="relevance"):
+IDEALIST_JOB_TYPES = {"all": None, "contract": "CONTRACT"}
+
+
+def idealist_search_url(query, location, sort="relevance", job_type="all"):
     """Add the requested location to Idealist's keyword search."""
     query = query.strip()
     if not query:
@@ -20,11 +23,15 @@ def idealist_search_url(query, location, sort="relevance"):
         raise ValueError("Idealist search location is required")
     if sort not in ("relevance", "newest"):
         raise ValueError("Idealist sort must be relevance or newest")
+    if job_type not in IDEALIST_JOB_TYPES:
+        raise ValueError("Idealist job type must be all or contract")
     location = normalize_search_location(location)
     if location == "remote":
         params = {"q": query, "locationType": "REMOTE"}
     else:
         params = {"q": f"{query} New York City"}
+    if IDEALIST_JOB_TYPES[job_type]:
+        params["jobType"] = IDEALIST_JOB_TYPES[job_type]
     if sort == "newest":
         params["sort"] = "newest"
     return f"https://www.idealist.org/en/jobs?{urlencode(params)}"
@@ -51,7 +58,7 @@ def prune_search_snapshot(path=Path("output.json")):
 class SearchTools():
 
   @tool("Search the idealist website")
-  def search_idealist(query, location, sort="relevance"):
+  def search_idealist(query, location, sort="relevance", job_type="all"):
     """Search Idealist and return a configured number of unprocessed jobs."""
     print("SEARCHING IDEALIST WITH THE QUERY...")
     options = Options()
@@ -61,7 +68,7 @@ class SearchTools():
     driver = webdriver.Chrome(options=options)
 
     try:
-        url = idealist_search_url(query, location, sort)
+        url = idealist_search_url(query, location, sort, job_type)
         driver.get(url)
 
         # Idealist loads results asynchronously; an empty page has its own marker.

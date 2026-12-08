@@ -1,0 +1,19 @@
+{% extends "job_base.html" %}
+{% block title %}Experiments{% endblock %}
+{% block content %}
+<div class="narrow-page">
+  <h1 class="h2">Experiments</h1>
+  <p class="text-secondary">Label the frozen job samples for fit-grading evaluation.</p>
+  {% for sample in experiments %}
+  <section class="card border-0 shadow-sm mb-3">
+    <div class="card-body p-4">
+      <h2 class="h5">{{ sample.name }}</h2>
+      <p>{{ sample.total }} jobs · {{ sample.labeled }} of {{ sample.total }} labeled</p>
+      <progress class="w-100 mb-3" max="{{ sample.total }}" value="{{ sample.labeled }}" aria-label="Labeling progress for {{ sample.name }}">{{ (100 * sample.labeled / sample.total) | round | int }}%</progress>
+      <a class="btn btn-primary" href="{{ url_for('experiment_label', name=sample.name) }}">{{ 'Review' if sample.labeled == sample.total else 'Continue' if sample.labeled else 'Start' }}</a>
+    </div>
+  </section>
+  {% else %}<p>No fit-labeling experiments are available.</p>{% endfor %}
+  {% for name in errors %}<p class="alert alert-warning">{{ name }} could not be opened. Check its cohort, labels, and frozen descriptions.</p>{% endfor %}
+</div>
+{% endblock %}

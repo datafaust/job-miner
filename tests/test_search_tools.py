@@ -28,6 +28,19 @@ class SearchToolsTests(unittest.TestCase):
             {"q": ["data analyst"], "locationType": ["REMOTE"], "sort": ["newest"]},
         )
 
+    def test_contract_filter_combines_with_location_sort_and_keywords(self):
+        for location in ("nyc", "remote"):
+            for sort in ("relevance", "newest"):
+                with self.subTest(location=location, sort=sort):
+                    params = parse_qs(urlsplit(idealist_search_url(
+                        "data analyst", location, sort, "contract")).query)
+                    self.assertEqual(params["jobType"], ["CONTRACT"])
+                    self.assertEqual(params["q"], ["data analyst" if location == "remote" else "data analyst New York City"])
+                    self.assertEqual(params.get("locationType"), ["REMOTE"] if location == "remote" else None)
+                    self.assertEqual(params.get("sort"), ["newest"] if sort == "newest" else None)
+        with self.assertRaisesRegex(ValueError, "job type must be"):
+            idealist_search_url("data analyst", "nyc", job_type="freelance-keyword")
+
     def test_idealist_search_requires_both_inputs(self):
         with self.assertRaisesRegex(ValueError, "keywords are required"):
             idealist_search_url(" ", "nyc")
@@ -42,6 +55,26 @@ class SearchToolsTests(unittest.TestCase):
         results = list(range(10))
         with patch("job_tools.search_tools.LIMITS", replace(LIMITS, idealist_candidates_per_run=5)):
             self.assertEqual(idealist_shortlist(results), [0, 1, 2, 3, 4])
+
+    def test_contract_search_uses_native_filter_and_deduplicates(self):
+        url = "https://www.idealist.org/en/nonprofit-job/6965cacf0cf845ffaaae044a336111ec-engineer"
+        listing = Mock(text="Engineer\nContract/Freelance")
+        listing.find_element.return_value.get_attribute.return_value = url
+        driver = Mock()
+        driver.find_elements.return_value = [listing]
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "output.json"
+            with patch.object(job_history, "HISTORY_DB_PATH", Path(directory) / "history.sqlite3"), \
+                 patch("job_tools.search_tools.webdriver.Chrome", return_value=driver), \
+                 patch("job_tools.search_tools.WebDriverWait"), \
+                 patch("builtins.open", side_effect=lambda *args, **kwargs: output.open(*args[1:], **kwargs)):
+                job_history.record_processed(url, "saved.txt")
+                results = SearchTools.search_idealist.run("data engineer", "remote", "newest", "contract")
+                self.assertEqual(json.loads(results), [])
+                params = parse_qs(urlsplit(driver.get.call_args.args[0]).query)
+                self.assertEqual(params["jobType"], ["CONTRACT"])
+                self.assertEqual(json.loads(output.read_text()), [])
+        driver.quit.assert_called_once_with()
 
     def test_idealist_keeps_unconventional_titles_for_detail_review(self):
         url = "https://www.idealist.org/en/nonprofit-job/6965cacf0cf845ffaaae044a336111ec-operations-associate"

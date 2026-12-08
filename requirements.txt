@@ -22,3 +22,9 @@ Flask>=3.1,<4
 
 # Optional GPU telemetry for fit grading (--monitor-gpu).
 nvidia-ml-py>=12,<14
+
+# Local structured cover letter output validation.
+jsonschema>=4.23,<5
+
+# Personal OneDrive sign-in.
+msal>=1.31,<2

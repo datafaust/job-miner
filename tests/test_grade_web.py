@@ -68,7 +68,10 @@ class GradeWebTests(unittest.TestCase):
         self.assertEqual(self.client.get('/fit-grade/' + str(uuid4())).status_code, 404)
 
     def test_model_selection_validation_and_openrouter_worker_persistence(self):
-        remote = 'openrouter/vendor/model'
+        remote = 'openrouter/deepseek/deepseek-v4.1-flash-1017'
+        with patch.object(web.resume_models, 'openrouter_key', return_value=''):
+            page = self.client.get(f'/jobs/{self.key}')
+            self.assertIn(f'value="{remote}" disabled'.encode(), page.data)
         with patch.object(web.subprocess, 'Popen') as launch:
             for model in ('', '__openrouter__', 'not-installed'):
                 self.assertEqual(self.start(model=model).status_code, 400)
@@ -78,6 +81,7 @@ class GradeWebTests(unittest.TestCase):
         ), patch.object(web.resume_models, 'openrouter_models', return_value=[{'id': remote}]):
             page = self.client.get(f'/jobs/{self.key}')
             self.assertIn(b'id="grade-model"', page.data)
+            self.assertIn(f'value="{remote}" selected'.encode(), page.data)
             self.assertIn(b'data-model-picker', page.data)
             with patch.object(web.subprocess, 'Popen'):
                 self.assertEqual(self.start(model='openrouter/unknown/model').status_code, 400)

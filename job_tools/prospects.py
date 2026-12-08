@@ -188,6 +188,8 @@ def extract_and_save(url, detail_file):
             facts = job["facts"]
         elif path.name.startswith("JOB_remoteok_"):
             facts = extract_remoteok(job)
+        elif path.name.startswith("JOB_wwr_"):
+            facts = extract_remotive(job)
         elif path.name.startswith("JOB_remotive_"):
             facts = extract_remotive(job)
         elif path.name.startswith("JOB_lever_"):

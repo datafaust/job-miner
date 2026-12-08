@@ -10,7 +10,7 @@ function restoreJobListNavigation() {
     }
     const back = document.querySelector("[data-back-to-jobs]");
     const params = new URLSearchParams(window.location.search);
-    if (!back || ["employment", "q", "source", "remote", "page", "sort", "order", "availability", "application", "favorite"].some((key) => params.has(key))) return;
+    if (!back || ["employment", "archive", "q", "source", "remote", "page", "sort", "order", "availability", "application", "favorite"].some((key) => params.has(key))) return;
     const saved = sessionStorage.getItem(storageKey);
     if (!saved) return;
     const target = new URL(saved, window.location.origin);
@@ -24,6 +24,47 @@ function restoreJobListNavigation() {
 }
 restoreJobListNavigation();
 window.addEventListener("pageshow", restoreJobListNavigation);
+
+document.querySelectorAll("form[data-resume-download-return]").forEach((form) => {
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('button[type="submit"]');
+    if (button.disabled) return;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = "Generating resume…";
+    form.querySelector('[role="alert"]')?.remove();
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        body: new FormData(form),
+      });
+      if (!response.ok) throw new Error("Resume generation failed");
+      const disposition = response.headers.get("Content-Disposition") || "";
+      const filename = disposition.match(/filename="?([^";]+)"?/);
+      if (!disposition.includes("attachment") || !filename) {
+        throw new Error("No resume download returned");
+      }
+      const downloadUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = downloadUrl;
+      link.download = filename[1];
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 60000);
+      window.location.assign(form.dataset.resumeDownloadReturn);
+    } catch {
+      const error = document.createElement("p");
+      error.className = "alert alert-danger mt-3";
+      error.setAttribute("role", "alert");
+      error.textContent = "The resume could not be downloaded. Please try again.";
+      form.appendChild(error);
+      button.disabled = false;
+      button.textContent = label;
+    }
+  });
+});
 
 document.querySelectorAll("form[data-hide-job]").forEach((form) => {
   form.addEventListener("submit", (event) => {

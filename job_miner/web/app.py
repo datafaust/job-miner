@@ -23,6 +23,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from job_tools import search_web_tasks as searches
 from job_tools.location import normalize_search_location
 from job_tools.frontend_location import excludes_new_york_location
+from job_tools.job_archive import archive_closed_jobs, restore_job
 from job_tools import job_history, search_runs
 from job_tools.employment import employment_tags, LABELS as EMPLOYMENT_TYPES
 from job_tools import manual_jobs
@@ -33,6 +34,7 @@ from job_tools.salary import format_salary
 from job_miner.resumes.render import produce
 from job_miner.paths import PROJECT_DIR
 from job_tools import resume_models
+from job_tools import cover_letters
 
 
 PAGE_SIZE = 25
@@ -110,7 +112,7 @@ def _job(job_id):
 
 def _detail_url(job_id, values):
     return url_for(
-        "job_detail", job_id=job_id,
+        "job_detail", job_id=job_id, archive=values.get("archive", ""),
         favorite=values.get("favorite", ""), application=values.get("application", ""), availability=values.get("availability", ""),
         q=values.get("q", ""), source=values.get("source", ""),
         employment=values.get("employment", ""), remote=values.get("remote", ""), page=values.get("page", "1"),
@@ -140,7 +142,7 @@ def _saved_jobs():
             """SELECT h.job_key, h.url, h.detail_file, h.processed_at, h.hidden_at, h.applied_on, h.is_favorite,
                       COALESCE(a.availability, 'unchecked') AS availability,
                       a.checked_at, a.last_seen_open, a.evidence AS availability_evidence,
-                      p.job_title, p.company, p.location, p.remote_status,
+                      h.closed_archived_at, p.job_title, p.company, p.location, p.remote_status,
                       p.salary_range, p.posted_at, p.posted_text,
                       f.score AS fit_score, f.tier AS fit_tier,
                       f.assessment_json AS fit_assessment_json,
@@ -233,8 +235,11 @@ def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=Fa
     last_run, search_running = search_runs.latest_runs()
     if last_run and last_run["finished_at"]:
         last_run["finished_display"] = datetime.fromisoformat(last_run["finished_at"]).astimezone().strftime("%I:%M %p %Z on %b %d, %Y")
+    archive = "1" if request.args.get("archive") == "1" else ""
     all_jobs = [job for job in _saved_jobs()
-                if job["hidden_at"] is None and not excludes_new_york_location(job)]
+                if job["hidden_at"] is None
+                and bool(job["closed_archived_at"]) == bool(archive)
+                and (archive or not excludes_new_york_location(job))]
     added_job = next((job for job in all_jobs if job["job_key"] == request.args.get("added")), None)
     query, source, remote, page, sort, order = _list_state()
     application = request.args.get("application", "")
@@ -278,6 +283,9 @@ def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=Fa
                          for job in visible_jobs},
         hide_tokens={job["job_key"]: confirmation_signer.dumps({"hide_job": job["job_key"]})
                      for job in visible_jobs},
+        restore_tokens={job["job_key"]: confirmation_signer.dumps({"restore_job": job["job_key"]})
+                        for job in visible_jobs},
+        cleanup_token=confirmation_signer.dumps({"archive_closed": True}), archive=archive,
         total=len(filtered), saved_total=len(all_jobs), sources=sources, availability=availability, application=application, favorite=favorite,
         employment=employment, q=query, source=source, remote=remote, page=page, sort=sort, order=order,
         page_count=page_count,
@@ -388,6 +396,31 @@ def resume_brief_add():
     return redirect(url_for("job_detail", job_id=key))
 
 
+@app.post("/jobs/cleanup-closed")
+def job_cleanup_closed():
+    try:
+        data = confirmation_signer.loads(request.form.get("token", ""), max_age=3600)
+        if data.get("archive_closed") is not True:
+            abort(400)
+    except (BadSignature, SignatureExpired):
+        abort(400, "Reload the job list and try again.")
+    count = archive_closed_jobs()
+    return redirect(url_for("job_list", cleaned=count))
+
+
+@app.post("/jobs/<path:job_id>/restore")
+def job_restore(job_id):
+    try:
+        data = confirmation_signer.loads(request.form.get("token", ""), max_age=3600)
+        if data.get("restore_job") != job_id:
+            abort(400)
+    except (BadSignature, SignatureExpired):
+        abort(400, "Reload the archive and try again.")
+    if not restore_job(job_id):
+        abort(404)
+    return redirect(url_for("job_list", archive="1", restored="1"))
+
+
 @app.post("/jobs/<path:job_id>/hide")
 def job_hide(job_id):
     try:
@@ -404,7 +437,7 @@ def job_hide(job_id):
         if result.rowcount == 0:
             abort(404)
     return redirect(url_for(
-        "job_list", favorite=request.form.get("favorite", ""), application=request.form.get("application", ""), availability=request.form.get("availability", ""), q=request.form.get("q", ""), source=request.form.get("source", ""),
+        "job_list", archive=request.form.get("archive", ""), favorite=request.form.get("favorite", ""), application=request.form.get("application", ""), availability=request.form.get("availability", ""), q=request.form.get("q", ""), source=request.form.get("source", ""),
         employment=request.form.get("employment", ""), remote=request.form.get("remote", ""), page=request.form.get("page", "1"),
         sort=request.form.get("sort", ""), order=request.form.get("order", ""),
     ))
@@ -458,7 +491,7 @@ def job_favorite(job_id):
     if request.form.get("return_to") == "list":
         return redirect(url_for("job_list", **{
             name: request.form.get(name, "") for name in
-            ("favorite", "application", "availability", "q", "source", "employment", "remote", "page", "sort", "order")
+            ("archive", "favorite", "application", "availability", "q", "source", "employment", "remote", "page", "sort", "order")
         }))
     return redirect(_detail_url(job_id, request.form))
 
@@ -500,14 +533,18 @@ def job_detail(job_id):
     else:
         posting_error = None
     query, source, remote, page, sort, order = _list_state()
-    back_url = url_for("job_list", favorite=request.args.get("favorite", ""), application=request.args.get("application", ""), availability=request.args.get("availability", ""), employment=request.args.get("employment", ""), q=query, source=source, remote=remote, page=page, sort=sort, order=order)
+    archive = "1" if request.args.get("archive") == "1" else ""
+    back_url = url_for("job_list", archive=archive, favorite=request.args.get("favorite", ""), application=request.args.get("application", ""), availability=request.args.get("availability", ""), employment=request.args.get("employment", ""), q=query, source=source, remote=remote, page=page, sort=sort, order=order)
     models, model_error = _available_models()
     return render_template(
         "job_detail.html", job=job, posting=posting,
-        posting_error=posting_error, back_url=back_url,
+        posting_error=posting_error, back_url=back_url, archive=archive,
         models=models, model_error=model_error,
         openrouter_enabled=bool(resume_models.openrouter_key()),
         recent_attempts=tasks.recent_for_job(job_id),
+        latest_resume=tasks.latest_generated_for_job(job_id),
+        cover_source=cover_letters.source_for_job(job_id),
+        cover_attempts=tasks.recent_for_job(job_id, root=cover_letters.TASK_ROOT, limit=100),
         render_token=confirmation_signer.dumps({"render_job": job_id}),
         application_token=confirmation_signer.dumps({"application_job": job_id}),
         favorite_token=confirmation_signer.dumps({"favorite_job": job_id}),
@@ -553,7 +590,7 @@ def grade_start(job_id):
         status = dict(task_id=task_id, job_id=job_id, model=model,
                       detail_url=_detail_url(job_id, request.form), state="queued",
                       created_at=grading.now_utc(),
-                      message="Waiting for any active fit grading and GPU cooldown to finish.")
+                      message="Waiting for any active fit grading to finish. Local models also wait for GPU cooldown; OpenRouter honors provider Retry-After.")
         grading.write_status(task_dir, status)
         try:
             with (task_dir / "worker.log").open("w", encoding="utf-8") as log:
@@ -709,7 +746,19 @@ def resume_render(task_id):
             inventory, selection, PROJECT_DIR / "templates" / "resume-template.docx",
             filename,
         )
-        status.update(resume_generated_at=generated_at, resume_file=str(output))
+        # Keep exact renderer inputs without replacing earlier versions.
+        snapshot_dir = Path(status["run_dir"]) / ("render-" + generated_at)
+        snapshot_dir.mkdir()
+        inventory_snapshot = snapshot_dir / "inventory.yaml"
+        selection_snapshot = snapshot_dir / "selection.json"
+        inventory_snapshot.write_text(yaml.safe_dump(inventory), encoding="utf-8")
+        selection_snapshot.write_text(json.dumps(selection), encoding="utf-8")
+        status.update(resume_generated_at=generated_at, resume_file=str(output), render_snapshot={
+            "inventory": str(inventory_snapshot), "selection": str(selection_snapshot),
+            "resume_sha256": cover_letters.digest(output),
+            "inventory_sha256": cover_letters.digest(inventory_snapshot),
+            "selection_sha256": cover_letters.digest(selection_snapshot),
+        })
         tasks.write_status(tasks.TASK_ROOT / task_id, status)
     except Exception as error:
         app.logger.exception("Resume rendering failed for %s", task_id)
@@ -752,6 +801,16 @@ def resume_cancel(task_id):
         status.update(state="canceled", finished_at=tasks.now_utc(), message="Selection canceled by user.")
         tasks.write_status(task_dir, status)
     return redirect(url_for("resume_status", task_id=task_id))
+
+
+from job_miner.web.cover_letters import register as register_cover_letters
+register_cover_letters(app, sys.modules[__name__])
+
+from job_miner.web.onedrive import register as register_onedrive
+register_onedrive(app, sys.modules[__name__])
+
+from job_miner.web.experiments import register as register_experiments
+register_experiments(app, confirmation_signer)
 
 
 from job_miner.web.dashboard import register as register_dashboard

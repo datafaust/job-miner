@@ -18,6 +18,7 @@ from job_tools.location import normalize_search_location
 from job_tools.remoteok import fetch_remoteok_jobs, remoteok_candidates, save_remoteok_job
 from job_tools.remotive import fetch_remotive_jobs, remotive_candidates, save_remotive_job
 from job_tools.search_tools import SearchTools
+from job_tools.wwr import fetch_wwr_jobs, wwr_candidates, save_wwr_job
 from job_tools.workflow_config import LIMITS
 from job_miner.paths import PROJECT_DIR
 
@@ -58,17 +59,22 @@ def log_summary_attempt(url, title, model, raw_output, status, reason, error=Non
 
 class JobCrew:
 
-  def __init__(self, job_ask, location, model="openhermes", summarize=True, idealist_sort="relevance"):
+  def __init__(self, job_ask, location, model="openhermes", summarize=True, idealist_sort="relevance",
+               idealist_job_type="all", idealist_only=False):
     self.job_ask = job_ask
     self.location = location
     self.model = model
     self.summarize = summarize
     self.idealist_sort = idealist_sort
+    self.idealist_job_type = idealist_job_type
+    self.idealist_only = idealist_only
 
   def run(self):
     agents = JobAgents(model=self.model)
     tasks = JobTasks()
     results = []
+    if self.idealist_only:
+      return self._search_idealist(agents, tasks)
 
     candidate_groups = []
     for board in load_greenhouse_boards():
@@ -241,7 +247,24 @@ class JobCrew:
       except (OSError, ValueError) as error:
         print(f"Remotive search failed: {error}")
 
-    search_results = json.loads(SearchTools.search_idealist.run(self.job_ask, self.location, self.idealist_sort))
+      try:
+        wwr_matches = wwr_candidates(fetch_wwr_jobs(), self.job_ask)
+        for selected in wwr_matches:
+          print(f"Selected We Work Remotely job: {selected['job']['title']} ({selected['link']})")
+          job_text = save_wwr_job(selected["job"])
+          results.append(self._summarize_job(agents, tasks, selected, job_text))
+        if not wwr_matches:
+          print("No matching unprocessed We Work Remotely jobs found.")
+      except (OSError, ValueError) as error:
+        print(f"We Work Remotely search failed: {error}")
+
+    results.append(self._search_idealist(agents, tasks))
+    return "\n\n".join(results)
+
+  def _search_idealist(self, agents, tasks):
+    results = []
+    search_results = json.loads(SearchTools.search_idealist.run(
+      self.job_ask, self.location, self.idealist_sort, self.idealist_job_type))
     if not search_results:
       results.append("No unprocessed Idealist jobs found for this search.")
       return "\n\n".join(results)

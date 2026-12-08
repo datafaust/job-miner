@@ -16,11 +16,16 @@ from job_tools import search_runs
 
 def search_commands(titles):
     for title in titles:
-        for location in ("remote", "nyc"):
-            for sort in ("relevance", "newest"):
-                yield [sys.executable, "-u", "-m", "job_miner.cli.search",
-                       "--no-summary", "--keywords", title, "--location", location,
-                       "--idealist-sort", sort]
+        # Preserve unrestricted collection, then add focused Idealist-only passes.
+        for job_type in ("all", "contract"):
+            for location in ("remote", "nyc"):
+                for sort in ("relevance", "newest"):
+                    command = [sys.executable, "-u", "-m", "job_miner.cli.search",
+                               "--no-summary", "--keywords", title, "--location", location,
+                               "--idealist-sort", sort]
+                    if job_type != "all":
+                        command.extend(["--idealist-only", "--idealist-job-type", job_type])
+                    yield command
 
 
 def run_search(command, log, timeout):

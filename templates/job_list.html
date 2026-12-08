@@ -1,17 +1,30 @@
 {% extends "job_base.html" %}
-{% block title %}Saved jobs{% endblock %}
+{% block title %}{{ 'Archived jobs' if archive else 'Saved jobs' }}{% endblock %}
 {% block content %}
-<div class="d-flex align-items-end justify-content-between mb-4">
+<div class="d-flex flex-wrap gap-3 align-items-end justify-content-between mb-4">
   <div>
-    <h1 class="h2 mb-1">Saved jobs</h1>
+    <h1 class="h2 mb-1">{{ 'Archived jobs' if archive else 'Saved jobs' }}</h1>
     <p class="text-secondary mb-0">{{ saved_total }} posting{% if saved_total != 1 %}s{% endif %} collected</p>
   </div>
-  <div class="d-flex gap-2">
+  <div class="d-flex flex-wrap gap-2">
+    {% if archive %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('job_list') }}">Back to saved jobs</a>
+    {% else %}
+    <a class="btn btn-outline-secondary" href="{{ url_for('job_list', archive='1') }}">Show archived</a>
+    <form method="post" action="{{ url_for('job_cleanup_closed') }}">
+      <input type="hidden" name="token" value="{{ cleanup_token }}">
+      <button class="btn btn-outline-secondary" type="submit" title="Archive confirmed closed jobs, except favorites and applied jobs">Clean up closed jobs</button>
+    </form>
+    {% endif %}
     <a class="btn btn-primary" href="{{ url_for('search_new') }}">New job search</a>
     <button class="btn btn-outline-primary" type="button" data-open-add-job>Add job</button>
     <button class="btn btn-outline-primary" type="button" data-open-resume-brief>Resume from prompt</button>
   </div>
 </div>
+
+{% if archive %}<p class="text-secondary">Closed jobs archived during cleanup. Restore keeps a job in your saved list through future cleanups until it is seen open again.</p>{% endif %}
+{% if request.args.get('cleaned', '').isdigit() %}<div class="alert alert-success" role="status">Archived {{ request.args.get('cleaned') }} closed jobs. Favorites and applied jobs were kept.</div>{% endif %}
+{% if request.args.get('restored') == '1' %}<div class="alert alert-success" role="status">Job restored to saved jobs.</div>{% endif %}
 
 <div class="alert alert-light border mb-4" role="status">
   {% if last_run %}
@@ -75,7 +88,8 @@
 
 {% if added_job %}<div class="alert alert-success" role="status">Saved <a href="{{ url_for('job_detail', job_id=added_job.job_key) }}">{{ added_job.title }}</a>.</div>{% endif %}
 
-<form method="get" action="{{ url_for('job_list') }}" class="card border-0 shadow-sm mb-4" data-job-list-url="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">
+<form method="get" action="{{ url_for('job_list') }}" class="card border-0 shadow-sm mb-4" data-job-list-url="{{ url_for('job_list', archive=archive, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">
+  <input type="hidden" name="archive" value="{{ archive }}">
   <input type="hidden" name="sort" value="{{ sort }}">
   <input type="hidden" name="order" value="{{ order }}">
   <div class="card-body row g-3 align-items-end">
@@ -132,7 +146,7 @@
     </div>
     <div class="col-md-2 d-flex gap-2">
       <button class="btn btn-primary flex-grow-1" type="submit">Filter</button>
-      <a class="btn btn-outline-secondary" href="{{ url_for('job_list') }}">Clear</a>
+      <a class="btn btn-outline-secondary" href="{{ url_for('job_list', archive=archive, employment='') }}">Clear</a>
     </div>
   </div>
 </form>
@@ -148,7 +162,7 @@
       <thead><tr>
         {% for key, label in [('title', 'Job'), ('company', 'Company'), ('source', 'Source'), ('location', 'Location'), ('remote', 'Work arrangement'), ('salary', 'Salary'), ('posted', 'Date posted'), ('saved', 'Saved (UTC)'), ('fit', 'Fit'), ('resume', 'Resume Generated'), ('applied', 'Application')] %}
         <th scope="col" {% if sort == key %}aria-sort="{{ 'ascending' if order == 'asc' else 'descending' }}"{% endif %}>
-          <a class="sort-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, sort=key, order=('desc' if order == 'asc' else 'asc') if sort == key else ('desc' if key in ('posted', 'saved', 'fit', 'applied') else 'asc')) }}">{{ label }}<span class="sort-indicator" aria-hidden="true">{{ ('▲' if order == 'asc' else '▼') if sort == key else '↕' }}</span></a>
+          <a class="sort-link" href="{{ url_for('job_list', archive=archive, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, sort=key, order=('desc' if order == 'asc' else 'asc') if sort == key else ('desc' if key in ('posted', 'saved', 'fit', 'applied') else 'asc')) }}">{{ label }}<span class="sort-indicator" aria-hidden="true">{{ ('▲' if order == 'asc' else '▼') if sort == key else '↕' }}</span></a>
         </th>
         {% endfor %}
         <th scope="col">Favorite</th>
@@ -156,8 +170,8 @@
       </tr></thead>
       <tbody>
       {% for job in jobs %}
-      <tr data-href="{{ url_for('job_detail', job_id=job.job_key, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">
-        <td class="job-title"><a href="{{ url_for('job_detail', job_id=job.job_key, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">{{ job.title }}</a>{% include "employment_badges.html" %}<div class="small text-secondary" title="{{ job.availability_evidence or 'No availability check yet' }}{% if job.checked_at %} · Checked {{ job.checked_at }} UTC{% endif %}">{{ job.availability_label }}</div></td>
+      <tr data-href="{{ url_for('job_detail', job_id=job.job_key, archive=archive, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">
+        <td class="job-title"><a href="{{ url_for('job_detail', job_id=job.job_key, archive=archive, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page, sort=sort, order=order) }}">{{ job.title }}</a>{% include "employment_badges.html" %}<div class="small text-secondary" title="{{ job.availability_evidence or 'No availability check yet' }}{% if job.checked_at %} · Checked {{ job.checked_at }} UTC{% endif %}">{{ job.availability_label }}</div></td>
         <td>{{ job.company or '—' }}</td>
         <td>{{ job.source }}</td>
         <td>{{ job.location or '—' }}</td>
@@ -170,7 +184,14 @@
         <td class="text-nowrap">{% if job.applied_on %}<span class="badge text-bg-success">Applied</span><div class="small text-secondary">{{ job.applied_on }}</div>{% else %}<span class="text-secondary">Not applied</span>{% endif %}</td>
         <td>{% set favorite_token = favorite_tokens[job.job_key] %}{% set return_to = 'list' %}{% include 'job_favorite_form.html' %}</td>
         <td>
+          {% if archive %}
+          <form method="post" action="{{ url_for('job_restore', job_id=job.job_key) }}">
+            <input type="hidden" name="token" value="{{ restore_tokens[job.job_key] }}">
+            <button class="btn btn-outline-primary btn-sm" type="submit">Restore</button>
+          </form>
+          {% else %}
           <form method="post" action="{{ url_for('job_hide', job_id=job.job_key) }}" data-hide-job>
+            <input type="hidden" name="archive" value="{{ archive }}">
             <input type="hidden" name="token" value="{{ hide_tokens[job.job_key] }}">
             <input type="hidden" name="favorite" value="{{ favorite }}">
             <input type="hidden" name="application" value="{{ application }}">
@@ -186,6 +207,7 @@
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>
             </button>
           </form>
+          {% endif %}
         </td>
       </tr>
       {% endfor %}
@@ -195,8 +217,8 @@
   {% else %}
   <div class="text-center py-5 px-3 text-secondary">
     {% if saved_total == 0 %}
-      <h2 class="h5 text-body">No saved jobs yet</h2>
-      <p class="mb-0">Jobs saved by the search workflow will appear here.</p>
+      <h2 class="h5 text-body">{{ 'No archived jobs' if archive else 'No saved jobs yet' }}</h2>
+      <p class="mb-0">{{ 'Confirmed closed jobs will appear here after cleanup.' if archive else 'Jobs saved by the search workflow will appear here.' }}</p>
     {% else %}
       <h2 class="h5 text-body">No matching jobs</h2>
       <p class="mb-0">Try a different search or clear the filters.</p>
@@ -208,9 +230,9 @@
 {% if page_count > 1 %}
 <nav class="mt-4" aria-label="Job list pages">
   <ul class="pagination justify-content-end">
-    <li class="page-item {% if page == 1 %}disabled{% endif %}"><a class="page-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page-1, sort=sort, order=order) }}">Previous</a></li>
+    <li class="page-item {% if page == 1 %}disabled{% endif %}"><a class="page-link" href="{{ url_for('job_list', archive=archive, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page-1, sort=sort, order=order) }}">Previous</a></li>
     <li class="page-item disabled"><span class="page-link">Page {{ page }} of {{ page_count }}</span></li>
-    <li class="page-item {% if page == page_count %}disabled{% endif %}"><a class="page-link" href="{{ url_for('job_list', availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page+1, sort=sort, order=order) }}">Next</a></li>
+    <li class="page-item {% if page == page_count %}disabled{% endif %}"><a class="page-link" href="{{ url_for('job_list', archive=archive, availability=availability, favorite=favorite, application=application, q=q, source=source, employment=employment, remote=remote, page=page+1, sort=sort, order=order) }}">Next</a></li>
   </ul>
 </nav>
 {% endif %}

@@ -57,6 +57,15 @@ def _json_posting(job):
         description = _description_text(_required_text(job.get("description"), "description"))
         header = [title, _optional_text(job.get("company")), _optional_text(job.get("location"))]
         source = "remoteok"
+    elif job.get("_job_miner_source") == "wwr":
+        title = _required_text(job.get("title"), "title")
+        url = _optional_text(job.get("url"))
+        description = _description_text(_required_text(job.get("description"), "description"))
+        header = [title, _optional_text(job.get("company_name")),
+                  _optional_text(job.get("candidate_required_location")),
+                  _optional_text(job.get("employment_type")),
+                  _optional_text(job.get("salary")), "Source: We Work Remotely"]
+        source = "wwr"
     elif "company_name" in job and "title" in job:
         title = _required_text(job.get("title"), "title")
         url = _optional_text(job.get("url"))

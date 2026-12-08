@@ -50,6 +50,7 @@ def record_check(key, outcome, evidence, now=None):
         status = outcome
         if outcome == "open":
             last_open, missing = stamp, None
+            db.execute("UPDATE processed_jobs SET keep_closed_visible = 0 WHERE job_key = ?", (key,))
         elif outcome == "missing":
             missing = missing or stamp
             status = "closed" if now - datetime.fromisoformat(missing) >= CONFIRM_AFTER else "possibly_closed"
@@ -79,6 +80,8 @@ CLOSURE = re.compile(r"\b(?:this job is no longer (?:posted|available)|this posi
 
 
 def check_page(job):
+    if job_history.job_source(job["job_key"], job["url"]) == "We Work Remotely":
+        return record_check(job["job_key"], "unknown", "WWR is RSS-only; individual pages are not checked")
     try:
         response = requests.get(job["url"], timeout=15, headers={"User-Agent": "JobMiner/1.0 (personal job search)"})
         if response.status_code in {404, 410}:

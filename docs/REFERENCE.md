@@ -15,8 +15,10 @@ Open `http://127.0.0.1:5055`. Use `--port` to change the port; Ctrl+C stops the 
 
 - **New job search** beside the heading requires keywords and location (NYC or remote). Confirm with **Start search**. Browser searches always run `python -m job_miner.cli.search --no-summary`; the frontend cannot enable summarization. Idealist uses search order without calling Ollama. The status page shows a loading indicator and elapsed time, refreshing every five seconds. Use **View saved jobs** to see results. Searches continue in a separate worker if the page or frontend closes, and browser requests queue one at a time. Status and logs are saved under `generated_search_requests/`.
 - Search titles/companies, filter source or work arrangement, and browse 25 jobs per page. Click a row for the saved posting, source details, and AI result.
+- The saved-job list and its counts exclude remote and hybrid jobs with a recognized single location restriction outside New York (for example UK Only, Latin America, San Francisco, or California). Unknown/unfamiliar locations, US-wide and worldwide roles, and labels listing multiple locations remain visible. City/state/country addresses count as one location. This uses the saved Location field, not description text; it preserves database records and direct detail links, and does not change collection or exports.
 - **Posted** shows the source date or saved relative label (e.g. “Published 2 days ago,” which does not update). **Saved (UTC)** shows the collection date. **Resume Generated** shows ✓ after a successful render.
 - The trash icon asks for confirmation before hiding a job. Its database record and artifacts remain, so later searches still skip it. Hidden jobs are excluded from list counts; there is currently no restore control.
+- **Clean up closed jobs** archives confirmed Closed jobs across saved history, excluding favorites and applied jobs. The nightly availability audit runs the same cleanup automatically. Possibly closed, Unknown and Not checked jobs stay in the saved list. **Show archived** opens a searchable, sortable archive with **Restore** buttons; restoring exempts a closed job from future cleanup until a source check observes it open again. Archive browsing includes all archived locations for review; the normal saved list still applies location exclusions. Files, application history, and search deduplication are preserved. Manually hidden jobs remain separate from this archive.
 - Use the star on a saved job or its detail page to mark it as a favorite. Select **Favorites only** in the **Favorites** filter; combine it with **Not applied** to see important jobs still awaiting an application. Click the filled star to remove the favorite.
 - On a job's detail page, **Application status** lets you choose an application date (today by default) and **Mark as applied**. You can update the date or **Mark as not applied** to undo it. Dates are saved locally and must be on or before today. The saved-jobs table shows the status/date, supports sorting by **Application**, and filters by **All jobs**, **Not applied**, or **Applied**. Application tracking does not require Ollama.
 - To create a resume, start Ollama, open a posting, choose an installed text-generation model and **Bullet mode**, then confirm. **No changes** (default) preserves bullets; **Light edits** adjusts phrasing; **Targeted edits** allows more restructuring while preserving facts.
@@ -49,7 +51,7 @@ Validation checks JSON shape, source IDs and ownership, ordering, duplicates, bu
 1. [`job_miner/cli/search.py`](../job_miner/cli/search.py) visits each board in [`config/greenhouse_boards.json`](../config/greenhouse_boards.json) and fetches its jobs with full descriptions. The entered `nyc` or `remote` choice filters Greenhouse jobs by their published location labels before ranking. Configured roles also pass through the relevance check described below. Candidates from different boards are taken in rounds, with **at most two Greenhouse jobs summarized per run** across all boards by default. A failed board request is reported, and the search continues through the remaining boards and Idealist.
 2. Each processed Greenhouse job's complete API listing is saved as `jobs/JOB_greenhouse_<board-token>_<id>.json`. Its text is given to the organizer, and its Greenhouse ID is recorded in history. Other Greenhouse postings remain eligible for later runs.
    Lever boards run next with the same location choices and a separate cap of two summaries. Their saved API listings are `jobs/JOB_lever_<site>_<id>.json`. Ashby boards in [`config/ashby_boards.json`](../config/ashby_boards.json) then run with their own cap of two summaries; saved listings are `jobs/JOB_ashby_<board>_<id>.json`.
-3. For `nyc`, the Idealist search adds `New York City` to the keywords; this is a keyword preference, not a strict location filter. For `remote`, it uses Idealist's Remote location-type filter with the original keywords. The search defaults to Best Match; `--idealist-sort newest` puts recently posted jobs first. It reports how many listings it recovered and how many remain after filtering local history, writes the remaining listings to `output.json`, and returns up to 1,000 unprocessed listings with the current configuration.
+3. For `nyc`, the Idealist search adds `New York City` to the keywords; this is a keyword preference, not a strict location filter. For `remote`, it uses Idealist's Remote location-type filter with the original keywords. The search defaults to Best Match; `--idealist-sort newest` puts recently posted jobs first. `--idealist-job-type contract` applies the website's Contract/Freelance filter (`jobType=CONTRACT`); the default `all` leaves employment type unrestricted. Add `--idealist-only` to skip the other boards. Nightly batches retain unrestricted passes and add contract-only Idealist passes for each role, location and sort order; see [scheduled collection](scheduled-search.md). It reports how many listings it recovered and how many remain after filtering local history, writes the remaining listings to `output.json`, and returns up to 1,000 unprocessed listings with the current configuration.
 4. The selection agent in [`job_miner/search/agents.py`](../job_miner/search/agents.py) recommends the first Idealist listing to process. With `--no-summary`, the workflow skips that agent and uses search order. The detail tool expands postings and checks configured-role relevance before saving them as `jobs/JOB_idealist_<id>.txt` and recording them in history. With the current configuration, the workflow saves up to 1,000 Idealist jobs per run, considering the rest of the shortlist in search order.
 5. For each selected posting, the organizer receives the actual posting text and can write a summary or say that a summary is unnecessary. Its decision is saved in `job_history.sqlite3`. The terminal prints the source URL, search listing, decision, and original posting text.
 6. A separate, rule-based extractor saves source-backed title, company, salary range, posting date or source age, work arrangement, and location in the `prospective_jobs` table. It runs when a posting is saved, independently of the AI summary.
@@ -139,23 +141,25 @@ python -m job_tools.drive_export
 The first upload opens a browser for Google sign-in and saves the OAuth token locally for later runs. If no file ID is configured, or Google returns 404 for the configured ID, it creates a Google Sheet named **Job Miner** and saves its ID to `.env`. The exporter creates the **Prospective jobs** tab if missing. Later exports keep existing rows and add only jobs whose stable job key or URL is not already present. Existing job rows, manual notes, and other tabs remain in place; an empty JSON export does not clear the sheet. For an Excel `.xlsx` file, the exporter downloads and reuploads the workbook only when it has new jobs or needs to create the tab. Your JSON export and Drive upload are separate commands, so rerun both to publish new jobs. Use the same Google account that owns or can edit the target file.
 
 Scheduled grading uses bounded batches and a cooldown, with optional
-`--monitor-gpu` usage logs (currently enabled in cron);
+`--monitor-gpu` usage logs (automatic grading remains paused);
 see [scheduled-search.md](scheduled-search.md#paced-fit-grading). Manual commands
-below bypass those controls.
+for a single job bypass eligibility gating; bulk commands retain batch controls.
 
 ### Manual job fit grading
 
 On a job detail page, choose **Run fit grade** and confirm the popup. A detached
-worker grades that one job with `qwen3.5-27b-16k:latest`; this explicitly reruns
+worker grades that one job with the selected model (default
+`openrouter/deepseek/deepseek-v4.1-flash-1017`, `fit-grader-v5`); this explicitly reruns
 inference even if the stored grade is unchanged. A successful grade replaces the
 previous assessment; failures preserve it. The progress page refreshes every five
 seconds and links back to the posting with your list filters intact. Closing the
 page does not cancel the request. Duplicate submissions reuse the same request,
 and a job with a queued/running request shows **View grading progress**.
 
-Browser requests share the scheduled grader's lock and persisted cooldown, waiting
-for any active grading/cooldown before starting and reserving a ten-minute
-cooldown afterward. They do not change power or temperature limits. Browser
+Browser requests share the scheduled grader's lock. Local models wait for any
+GPU cooldown before starting and reserve a ten-minute cooldown afterward.
+OpenRouter requests ignore local GPU cooldowns and do not create one; only
+provider-directed `Retry-After` backoff applies. They do not change power or temperature limits. Browser
 requests currently do not enable GPU sampling; `--monitor-gpu` remains an option
 for the scheduled batch CLI. Request status and worker output are stored under
 `generated_search_requests/fit_grades/<request-id>/`.

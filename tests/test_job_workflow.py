@@ -54,6 +54,41 @@ class JobWorkflowTests(unittest.TestCase):
         remotive_patch = patch("job_miner.search.workflow.fetch_remotive_jobs", return_value=[])
         self.fetch_remotive_jobs = remotive_patch.start()
         self.addCleanup(remotive_patch.stop)
+        wwr_patch = patch("job_miner.search.workflow.fetch_wwr_jobs", return_value=[])
+        self.fetch_wwr_jobs = wwr_patch.start()
+        self.addCleanup(wwr_patch.stop)
+
+    def test_contract_only_pass_skips_other_boards_and_keeps_relevance_gate(self):
+        candidates = [{"text": "Data Analyst\nContract/Freelance", "link": "https://example.com/contract"},
+                      {"text": "Data Engineer\nContract/Freelance", "link": "https://example.com/next"}]
+        with patch("job_miner.search.workflow.SearchTools") as search, \
+             patch("job_miner.search.workflow.BrowserTools") as browser, \
+             patch("job_miner.search.workflow.Crew") as crew, \
+             patch("job_miner.search.workflow.load_greenhouse_boards") as greenhouse, \
+             patch("job_miner.search.workflow.load_lever_boards") as lever, \
+             patch("job_miner.search.workflow.load_ashby_boards") as ashby, \
+             patch("job_miner.search.workflow.fetch_adzuna_jobs") as adzuna:
+            search.search_idealist.run.return_value = json.dumps(candidates)
+            browser.scrape_idealist_job_details.run.side_effect = [None, "Accepted contract posting"]
+            output = JobCrew("data analyst", "remote", summarize=False, idealist_sort="newest",
+                             idealist_job_type="contract", idealist_only=True).run()
+        search.search_idealist.run.assert_called_once_with("data analyst", "remote", "newest", "contract")
+        self.assertEqual(browser.scrape_idealist_job_details.run.call_count, 2)
+        self.assertEqual(browser.scrape_idealist_job_details.run.call_args.args, (candidates[1]["link"], "data analyst"))
+        self.assertIn("Accepted contract posting", output)
+        for source in (greenhouse, lever, ashby, adzuna, self.fetch_remoteok_jobs, self.fetch_remotive_jobs, self.fetch_wwr_jobs, crew):
+            source.assert_not_called()
+        self.record_ai_result.assert_not_called()
+
+    def test_contract_only_pass_with_no_results(self):
+        with patch("job_miner.search.workflow.SearchTools") as search, \
+             patch("job_miner.search.workflow.BrowserTools") as browser:
+            search.search_idealist.run.return_value = "[]"
+            output = JobCrew("data analyst", "nyc", summarize=False,
+                             idealist_job_type="contract", idealist_only=True).run()
+        self.assertIn("No unprocessed Idealist jobs", output)
+        browser.scrape_idealist_job_details.run.assert_not_called()
+        self.scrape_greenhouse.assert_not_called()
 
     def test_unhelpful_model_output_cannot_replace_a_real_posting(self):
         candidates = [
@@ -77,7 +112,7 @@ class JobWorkflowTests(unittest.TestCase):
             ):
                 output = JobCrew("software engineer", "nyc", model="qwen2.5:1.5b").run()
 
-        search.search_idealist.run.assert_called_once_with("software engineer", "nyc", "relevance")
+        search.search_idealist.run.assert_called_once_with("software engineer", "nyc", "relevance", "all")
         self.scrape_greenhouse.assert_called_once_with("stripe")
         browser.scrape_idealist_job_details.run.assert_called_once_with(
             candidates[0]["link"], "software engineer"
@@ -142,7 +177,7 @@ class JobWorkflowTests(unittest.TestCase):
             browser.scrape_idealist_job_details.run.return_value = "Posting text"
             output = JobCrew("data analyst", "nyc", summarize=False, idealist_sort="newest").run()
 
-        search.search_idealist.run.assert_called_once_with("data analyst", "nyc", "newest")
+        search.search_idealist.run.assert_called_once_with("data analyst", "nyc", "newest", "all")
         browser.scrape_idealist_job_details.run.assert_called_once_with(candidates[0]["link"], "data analyst")
         crew.assert_not_called()
         self.assertIn(candidates[0]["link"], output)
@@ -170,7 +205,7 @@ class JobWorkflowTests(unittest.TestCase):
             JobCrew("data analyst", "remote").run()
 
         candidates.assert_called_once_with([{"title": "Example"}], "data analyst", "Stripe", "remote")
-        search.search_idealist.run.assert_called_once_with("data analyst", "remote", "relevance")
+        search.search_idealist.run.assert_called_once_with("data analyst", "remote", "relevance", "all")
 
     def test_remoteok_result_is_saved_and_summarized(self):
         job = {"id": "123", "position": "Data Analyst", "url": "https://remoteok.com/remote-jobs/123-data-analyst"}
@@ -187,6 +222,31 @@ class JobWorkflowTests(unittest.TestCase):
         self.assertIn("Source: Remote OK", output)
         self.assertIn(job["url"], output)
         self.assertEqual(self.record_ai_result.call_args.args[0], job["url"])
+
+    def test_wwr_result_uses_existing_save_and_no_summary_flow(self):
+        job = {"title": "Data Analyst", "url": "https://weworkremotely.com/remote-jobs/analyst"}
+        candidate = {"text": "Data Analyst\nExample\nWe Work Remotely", "link": job["url"], "job": job}
+        self.fetch_wwr_jobs.return_value = [job]
+        with patch("job_miner.search.workflow.wwr_candidates", return_value=[candidate]) as candidates, \
+             patch("job_miner.search.workflow.save_wwr_job", return_value="Source: We Work Remotely\nOriginal posting") as save, \
+             patch("job_miner.search.workflow.SearchTools") as search, \
+             patch("job_miner.search.workflow.Crew") as crew:
+            search.search_idealist.run.return_value = "[]"
+            output = JobCrew("data analyst", "remote", summarize=False).run()
+        candidates.assert_called_once_with([job], "data analyst")
+        save.assert_called_once_with(job)
+        self.assertIn("We Work Remotely", output)
+        self.assertIn(job["url"], output)
+        crew.assert_not_called()
+        self.record_ai_result.assert_not_called()
+
+    def test_wwr_failure_does_not_block_existing_sources(self):
+        self.fetch_wwr_jobs.side_effect = OSError("offline")
+        with patch("job_miner.search.workflow.SearchTools") as search:
+            search.search_idealist.run.return_value = "[]"
+            output = JobCrew("data analyst", "remote", summarize=False).run()
+        search.search_idealist.run.assert_called_once()
+        self.assertIn("No unprocessed Idealist jobs", output)
 
     def test_remotive_result_is_saved_and_summarized(self):
         job = {"id": 123, "title": "Data Analyst",

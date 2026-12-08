@@ -1,0 +1,10 @@
+{% extends "job_base.html" %}
+{% block title %}OneDrive save{% endblock %}
+{% block content %}<div class="narrow-page">
+<h1 class="h3">{{ 'OneDrive save needs attention' if error else 'Saved to OneDrive' }}</h1>
+{% if error %}<p class="alert alert-warning" role="alert">{{ error }}</p>{% endif %}
+{% if saved %}<ul>{% for filename in saved %}<li class="text-break">{{ filename }}</li>{% endfor %}</ul>{% endif %}
+{% if folder_url %}<p><a href="{{ folder_url }}" target="_blank" rel="noopener noreferrer">Open folder in OneDrive</a></p>{% endif %}
+<p><a href="{{ url_for('onedrive_confirm', job_id=job.job_key) }}">Choose documents to save</a></p>
+<a href="{{ url_for('job_detail', job_id=job.job_key) }}">Back to posting</a>
+</div>{% endblock %}

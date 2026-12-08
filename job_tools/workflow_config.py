@@ -17,6 +17,7 @@ class WorkflowLimits:
     adzuna_jobs_per_run: int
     remoteok_jobs_per_run: int
     remotive_jobs_per_run: int
+    wwr_jobs_per_run: int
     idealist_candidates_per_run: int
     idealist_jobs_per_run: int
     fit_grading_batch_size: int = 10

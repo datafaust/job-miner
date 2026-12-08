@@ -74,16 +74,17 @@
         {% else %}
         {% if model_error %}<div class="alert alert-warning small">{{ model_error }}</div>{% endif %}
         {% if not model_error and not models %}<div class="alert alert-warning small">No text-generation models are installed in Ollama.</div>{% endif %}
-        <form method="post" action="{{ url_for('grade_start', job_id=job.job_key) }}" data-run-fit-grade data-confirm-message="This may take several minutes and will wait for any active grading and cooldown. A successful result will replace any existing grade.">
+        <form method="post" action="{{ url_for('grade_start', job_id=job.job_key) }}" data-run-fit-grade data-confirm-message="This may take several minutes and will wait for any active grading. Local models also wait for GPU cooldown; OpenRouter honors provider Retry-After. A successful result will replace any existing grade.">
           <input type="hidden" name="token" value="{{ grade_token }}">
-          {% for name, value in [('favorite', favorite), ('application', application), ('availability', availability), ('q', q), ('source', source), ('employment', employment), ('remote', remote), ('page', page), ('sort', sort), ('order', order)] %}
+          {% for name, value in [('archive', archive), ('favorite', favorite), ('application', application), ('availability', availability), ('q', q), ('source', source), ('employment', employment), ('remote', remote), ('page', page), ('sort', sort), ('order', order)] %}
           <input type="hidden" name="{{ name }}" value="{{ value }}">
           {% endfor %}
           <label class="form-label" for="grade-model">Grading model</label>
           <select class="form-select mb-3" id="grade-model" name="model" data-model-picker required {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>
-            <option value="" {% if grade_model not in models %}selected{% endif %} disabled>Select a model</option>
-            {% for model in models %}<option value="{{ model }}" {% if model == grade_model %}selected{% endif %}>{{ model }}</option>{% endfor %}
+            <option value="" {% if not openrouter_enabled and grade_model not in models %}selected{% endif %} disabled>Select a model</option>
+            <option value="openrouter/deepseek/deepseek-v4.1-flash-1017" {% if openrouter_enabled %}selected{% else %}disabled{% endif %}>OpenRouter: DeepSeek V4.1 Flash</option>
             <option value="__openrouter__" {% if not openrouter_enabled %}disabled{% endif %}>OpenRouter…{% if not openrouter_enabled %} (set API key in .env){% endif %}</option>
+            {% for model in models %}<option value="{{ model }}" {% if not openrouter_enabled and model == grade_model %}selected{% endif %}>{{ model }}</option>{% endfor %}
           </select>
           <noscript><p class="small">Enable JavaScript to choose OpenRouter models.</p></noscript>
           <button class="btn btn-primary w-100" type="submit" {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>Run fit grade</button>
@@ -101,7 +102,7 @@
         {% endif %}
         <form method="post" action="{{ url_for('job_application', job_id=job.job_key) }}">
           <input type="hidden" name="token" value="{{ application_token }}">
-          {% for name, value in [('favorite', favorite), ('application', application), ('availability', availability), ('q', q), ('source', source), ('employment', employment), ('remote', remote), ('page', page), ('sort', sort), ('order', order)] %}
+          {% for name, value in [('archive', archive), ('favorite', favorite), ('application', application), ('availability', availability), ('q', q), ('source', source), ('employment', employment), ('remote', remote), ('page', page), ('sort', sort), ('order', order)] %}
           <input type="hidden" name="{{ name }}" value="{{ value }}">
           {% endfor %}
           <label class="form-label" for="applied-on">Application date</label>
@@ -114,6 +115,13 @@
     <div class="card border-0 shadow-sm mb-4">
       <div class="card-body p-4">
         <h2 class="h5 mb-2">Create tailored resume</h2>
+        {% if latest_resume or cover_attempts %}<p><a class="btn btn-outline-primary" href="{{ url_for('onedrive_confirm', job_id=job.job_key) }}">Save to OneDrive</a></p>{% endif %}
+        {% if latest_resume %}
+        <p class="small text-secondary text-break">Latest generated resume:
+          <a href="{{ url_for('resume_status', task_id=latest_resume.task_id) }}">{{ latest_resume.resume_filename }}</a>
+          · {{ latest_resume.model }}
+        </p>
+        {% endif %}
         <p class="small text-secondary">Choose a model to prepare a job-specific selection. You will review the selection before any resume is rendered.</p>
         {% if model_error %}<div class="alert alert-warning small">{{ model_error }}</div>{% endif %}
         {% if not model_error and not models %}<div class="alert alert-warning small">No text-generation models are installed in Ollama.</div>{% endif %}
@@ -129,9 +137,10 @@
           <input type="hidden" name="order" value="{{ order }}">
           <label class="form-label" for="model">Resume model</label>
           <select class="form-select mb-3" id="model" name="model" data-model-picker required {% if not posting or (not models and not openrouter_enabled) %}disabled{% endif %}>
-            <option value="" selected disabled>Select a model</option>
-            {% for model in models %}<option value="{{ model }}">{{ model }}</option>{% endfor %}
+            <option value="" {% if not openrouter_enabled %}selected{% endif %} disabled>Select a model</option>
+            <option value="openrouter/qwen/qwen4-max" {% if openrouter_enabled %}selected{% else %}disabled{% endif %}>OpenRouter: Qwen4 Max</option>
             <option value="__openrouter__" {% if not openrouter_enabled %}disabled{% endif %}>OpenRouter…{% if not openrouter_enabled %} (set API key in .env){% endif %}</option>
+            {% for model in models %}<option value="{{ model }}">{{ model }}</option>{% endfor %}
           </select>
           <noscript><p class="small">Enable JavaScript to choose OpenRouter models.</p></noscript>
           <label class="form-label" for="rewrite_mode">Bullet mode</label>
@@ -155,6 +164,25 @@
       <button type="button" id="openrouter-cancel" class="btn btn-outline-secondary">Cancel</button>
     </dialog>
     {% endif %}
+    <div class="card border-0 shadow-sm mb-4"><div class="card-body p-4">
+      <h2 class="h5">Create cover letter</h2>
+      {% if cover_source %}
+      <p class="small">Uses latest successful resume: {{ cover_source.resume_generated_at }}. Review is required before download.</p>
+      <form method="post" action="{{ url_for('cover_letter_confirm', job_id=job.job_key) }}">
+        <label for="cover-model" class="form-label">Cover letter model</label>
+        <select id="cover-model" name="model" class="form-select mb-3" data-model-picker>
+          <option value="openrouter/openai/gpt-6.2-sol" {% if openrouter_enabled %}selected{% else %}disabled{% endif %}>OpenRouter: GPT-6.2 Sol</option>
+          <option value="__openrouter__" {% if not openrouter_enabled %}disabled{% endif %}>OpenRouter…</option>
+          <option value="" {% if not openrouter_enabled %}selected{% endif %}>Use configured default or source resume model</option>
+          {% for model in models %}<option value="{{ model }}">{{ model }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-primary">Create cover letter</button>
+      </form>
+      {% else %}<p class="small text-secondary">Generate a tailored resume for this job to enable cover letters.</p>{% endif %}
+      {% for attempt in cover_attempts %}
+      <p class="small mt-3"><a href="{{ url_for('cover_letter_status', task_id=attempt.task_id) }}">{{ attempt.created_at }} · {{ attempt.model }} · {{ attempt.state | replace('_', ' ') }}</a></p>
+      {% endfor %}
+    </div></div>
     {% if recent_attempts %}
     <div class="card border-0 shadow-sm mb-4">
       <div class="card-body p-4">
@@ -163,7 +191,7 @@
           {% for attempt in recent_attempts %}
           <li class="mb-2"><a href="{{ url_for('resume_status', task_id=attempt.task_id) }}">{{ attempt.model }} · {{ attempt.state | replace('_', ' ') | title }}</a><div class="small text-secondary">{{ attempt.created_at }}</div>
             {% if attempt.state == 'ready_for_review' %}
-            <form class="mt-2" method="post" action="{{ url_for('resume_render', task_id=attempt.task_id) }}">
+            <form class="mt-2" method="post" action="{{ url_for('resume_render', task_id=attempt.task_id) }}" data-resume-download-return="{{ attempt.detail_url }}">
               <input type="hidden" name="token" value="{{ render_token }}">
               <button class="btn btn-success" type="submit">Generate resume</button>
             </form>
@@ -182,7 +210,7 @@
           <dd>
             <form method="post" action="{{ url_for('job_company', job_id=job.job_key) }}">
               <input type="hidden" name="token" value="{{ company_token }}">
-              {% for name, value in [('favorite', favorite), ('application', application), ('availability', availability), ('q', q), ('source', source), ('employment', employment), ('remote', remote), ('page', page), ('sort', sort), ('order', order)] %}
+              {% for name, value in [('archive', archive), ('favorite', favorite), ('application', application), ('availability', availability), ('q', q), ('source', source), ('employment', employment), ('remote', remote), ('page', page), ('sort', sort), ('order', order)] %}
               <input type="hidden" name="{{ name }}" value="{{ value }}">
               {% endfor %}
               <input class="form-control mb-2" id="company-name" name="company" value="{{ job.company or '' }}" maxlength="300" required>

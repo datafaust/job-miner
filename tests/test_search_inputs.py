@@ -38,6 +38,20 @@ class SearchInputTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "nyc.*remote"):
                 resolve_search_inputs("", "")
 
+    def test_cli_passes_contract_options_to_workflow(self):
+        from job_miner.cli import search
+        with patch.object(search, "JobCrew") as crew, patch.object(search, "snapshot"), patch.object(search, "format_run", return_value=""), patch("builtins.print"):
+            search.main(["--keywords", "data analyst", "--location", "remote", "--no-summary",
+                         "--idealist-sort", "newest", "--idealist-job-type", "contract", "--idealist-only"])
+        crew.assert_called_once_with("data analyst", "remote", model="openhermes", summarize=False,
+                                     idealist_sort="newest", idealist_job_type="contract", idealist_only=True)
+        crew.return_value.run.assert_called_once_with()
+        with patch.object(search, "JobCrew") as crew, patch("sys.stderr"):
+            with self.assertRaises(SystemExit) as error:
+                search.main(["--idealist-job-type", "invalid"])
+        self.assertEqual(error.exception.code, 2)
+        crew.assert_not_called()
+
     def test_noninteractive_cli_fails_without_inputs_instead_of_prompting(self):
         env = os.environ.copy()
         env["JOB_SEARCH_KEYWORDS"] = ""

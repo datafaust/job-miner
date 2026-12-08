@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from job_miner.search.workflow import JobCrew, resolve_search_inputs
 from job_tools.job_history import job_source, saved_ai_results
 from job_tools.job_stats import format_run, snapshot
+from job_tools.search_tools import IDEALIST_JOB_TYPES
 from job_miner.paths import PROJECT_DIR
 
 
@@ -19,6 +20,10 @@ def main(argv=None):
   parser.add_argument("--location", help="Search location: nyc or remote (uses JOB_SEARCH_LOCATION if omitted)")
   parser.add_argument("--idealist-sort", choices=("relevance", "newest"), default="relevance",
                       help="Idealist result order (default: relevance; use newest for scheduled runs)")
+  parser.add_argument("--idealist-job-type", choices=tuple(IDEALIST_JOB_TYPES), default="all",
+                      help="Idealist employment type: all (unrestricted) or contract (Contract/Freelance)")
+  parser.add_argument("--idealist-only", action="store_true",
+                      help="Search only Idealist; skip other job boards")
   parser.add_argument("--saved-summaries", action="store_true", help="Show saved AI results without searching")
   args = parser.parse_args(argv)
 
@@ -56,7 +61,8 @@ def main(argv=None):
     parser.error(str(error))
 
   job_crew = JobCrew(job_ask, location, model=args.model, summarize=not args.no_summary,
-                    idealist_sort=args.idealist_sort)
+                    idealist_sort=args.idealist_sort, idealist_job_type=args.idealist_job_type,
+                    idealist_only=args.idealist_only)
   before = snapshot()
   try:
     result = job_crew.run()
