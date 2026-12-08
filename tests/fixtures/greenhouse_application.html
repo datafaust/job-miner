@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><title>Example Engineer · Acme</title>
+<h1>Example Engineer</h1>
+<form id="application-form" onsubmit="window.submissions++; event.preventDefault()">
+  <label for="first_name">First Name *</label><input id="first_name" required>
+  <label for="last_name">Last Name *</label><input id="last_name" required>
+  <input id="email" aria-label="Email" required>
+  <label for="phone">Phone</label><input id="phone" type="tel">
+  <label for="country">Country</label><select id="country" required><option value="">Choose</option><option value="US">United States</option></select>
+  <div class="select__container"><label id="candidate-location-label" for="candidate-location">Location (City)</label>
+  <input id="candidate-location" role="combobox" aria-required="true" aria-expanded="false" aria-labelledby="candidate-location-label" oninput="showOptions(this)">
+  <div class="select__single-value" hidden></div></div>
+  <div id="options" role="listbox" hidden><div role="option" onclick="chooseLocation()">New York, New York, United States</div></div>
+  <label for="resume">Resume</label><input id="resume" type="file" style="display:none" onchange="setTimeout(() => {document.getElementById('email').value='parser@example.test'}, 100)">
+  <label for="cover_letter">Cover Letter</label><input id="cover_letter" type="file">
+  <label for="question_1">LinkedIn Profile</label><input id="question_1">
+  <label for="question_2">Will you require sponsorship?</label><select id="question_2" required><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select>
+  <label for="question_3">Why are you interested?</label><textarea id="question_3" required></textarea>
+  <label for="question_4">Favorite programming language?</label><input id="question_4" required>
+  <label for="gender">Gender</label><select id="gender" required><option value="">Choose</option><option>Prefer not to say</option></select>
+  <label><input id="privacy" type="checkbox" required> I agree to the privacy policy</label>
+  <label><input type="radio" name="relocate" required> Willing to relocate</label>
+  <input aria-hidden="true" required tabindex="-1">
+  <button type="submit">Submit application</button>
+</form>
+<script>
+window.submissions = 0;
+function showOptions(input) { input.setAttribute('aria-expanded', 'true'); document.getElementById('options').hidden = false; }
+function chooseLocation() { const input = document.getElementById('candidate-location'); const selected = document.querySelector('.select__single-value'); selected.textContent = 'New York, New York, United States'; selected.hidden = false; input.value = ''; input.setAttribute('aria-expanded', 'false'); document.getElementById('options').hidden = true; }
+</script>
+</html>

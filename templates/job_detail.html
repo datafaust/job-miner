@@ -95,6 +95,8 @@
     <section class="card border-0 shadow-sm mb-4" aria-labelledby="application-heading">
       <div class="card-body p-4">
         <h2 class="h5 mb-2" id="application-heading">Application status</h2>
+        <p><a class="btn btn-outline-primary" href="{{ url_for('application_prepare', job_id=job.job_key) }}">Prepare application</a> <span class="small text-secondary">Greenhouse</span></p>
+        {% for attempt in application_attempts %}<p class="small"><a href="{{ url_for('application_session', task_id=attempt.task_id) }}">Application browser: {{ attempt.state | replace('_', ' ') }}</a> · {{ attempt.created_at }}</p>{% endfor %}
         {% if job.applied_on %}
         <p><span class="badge text-bg-success">Applied</span> <time datetime="{{ job.applied_on }}">{{ job.applied_on }}</time></p>
         {% else %}

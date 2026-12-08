@@ -35,6 +35,14 @@ Start the web app, then open <http://127.0.0.1:5055> to search, browse jobs, and
 python -m job_miner.web.app
 ```
 
+On a job detail page, **Prepare application** can open a visible Greenhouse form,
+fill approved profile details, and attach a selected resume and optional cover
+letter for your review and manual submission. Install Chromium with
+`.venv/bin/python -m playwright install chromium` first. The browser opens on the
+computer running Job Miner and requires desktop access.
+See [application preparation](docs/application-preparation.md) for setup, saved
+answers, session controls, and limitations.
+
 Search from the terminal without AI (no Ollama required):
 
 ```sh

@@ -1,0 +1,25 @@
+{% extends "job_base.html" %}
+{% block title %}Application browser{% endblock %}
+{% block head %}{% if active and not stale %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
+{% block content %}<div class="narrow-page">
+<a href="{{ url_for('job_detail', job_id=task.job_id) }}">← Back to posting</a>
+<h1 class="h3 mt-3">Application browser</h1>
+<p><strong>{{ task.state | replace('_', ' ') | title }}</strong></p>
+<p>{{ task.message }}</p>
+<p class="small text-break">Destination: <a href="{{ task.target }}" target="_blank" rel="noopener">{{ task.target }}</a></p>
+<p>Use the separate browser window on the computer running Job Miner. Opening the destination link above creates a new page; it does not contain the filled application.</p>
+{% if stale %}<p class="alert alert-warning">The browser worker has stopped responding. Check its window and local worker log. If it exited, start a new preparation from the posting. Unsaved fields may be lost.</p>{% endif %}
+{% if task.filled %}<h2 class="h5">Filled fields</h2><ul>{% for label in task.filled %}<li>{{ label }}</li>{% endfor %}</ul>{% endif %}
+{% if task.attached %}<h2 class="h5">Files selected for upload</h2><ul>{% for name in task.attached %}<li>{{ name }}</li>{% endfor %}</ul><p class="small">Verify that Greenhouse accepted and finished processing each attachment.</p>{% endif %}
+{% if task.attention %}<h2 class="h5">Review in the browser</h2><ul>{% for item in task.attention %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+{% if active %}
+<form method="post" action="{{ url_for('application_control', task_id=task.task_id) }}">
+<input type="hidden" name="token" value="{{ token }}">
+{% if task.state in ('ready_for_review', 'needs_attention') %}<p class="small">Resume fills known fields again and may replace your edits. Finish closes the browser; submit the application there first if you intend to apply.</p><button class="btn btn-outline-primary mb-2" name="action" value="resume">Resume preparation</button>{% endif %}
+<button class="btn btn-outline-secondary mb-2" name="action" value="finish">Finish and close browser</button>
+<button class="btn btn-outline-danger mb-2" name="action" value="cancel">Cancel and close browser</button>
+</form>
+<p class="small mt-3">The session closes after two hours. Closing the browser or finishing here does not mark the job applied. Uploaded documents and autosaved answers may remain with the employer.</p>
+{% endif %}
+<a href="{{ url_for('job_detail', job_id=task.job_id) }}">Return to posting to mark the application status or start a new session</a>
+</div>{% endblock %}
