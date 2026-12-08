@@ -32,6 +32,46 @@ PINTEREST_EVIDENCE = (
 
 
 class SalaryTests(unittest.TestCase):
+    def test_toast_zones_preserve_evidence_and_select_nyc(self):
+        text = (Path(__file__).parent / 'fixtures/toast_compensation.txt').read_text()
+        result = salary.extract_salary(text)
+        expected = [f'The base salary range for this role is listed below. Zone {zone} {amount}'
+                    for zone, amount in zip('ABC', ('$133,000—$213,000 USD', '$115,000—$184,000 USD', '$104,000—$166,000 USD'))]
+        self.assertEqual(result['evidence'], expected)
+        self.assertEqual(salary.format_salary(result['salary_range'], company='Toast'), '$133,000–$213,000 USD (NYC; Zone A)')
+        self.assertEqual(salary.format_salary(result['salary_range'], company='Other'), 'No NYC salary listed')
+        self.assertEqual(salary.format_salary(result['salary_range']), 'No NYC salary listed')
+        for replacement in ('Equipment stipend:', 'Our equity benefits:', 'Unrelated prose.'):
+            # A benefits heading or unrelated paragraph must end the block.
+            broken = text.replace('Zone A', replacement)
+            self.assertIsNone(salary.extract_salary(broken))
+        self.assertIsNone(salary.extract_salary('Zone A\n$133,000—$213,000 USD'))
+
+    def test_toast_greenhouse_ingestion_and_backfill(self):
+        text = (Path(__file__).parent / 'fixtures/toast_compensation.txt').read_text()
+        expected = salary.extract_salary(text)['salary_range']
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'
+        ):
+            path = Path(directory) / 'JOB_greenhouse_toast_8167216.json'
+            url = 'https://careers.toasttab.com/jobs?gh_jid=8167216'
+            path.write_text(json.dumps(dict(title='Software Engineer, Toast Delivery Services',
+                company_name='Toast', absolute_url=url, location={'name': 'Remote, US'},
+                content='<p>' + text.replace('\n', '</p><p>') + '</p>')))
+            job_history.record_processed(url, str(path))
+            self.assertEqual(prospects.extract_and_save(url, str(path))['salary_range'], expected)
+            with job_history._database() as connection:
+                connection.execute("UPDATE prospective_jobs SET salary_range = NULL, company = 'Corrected Co'")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(salary.backfill()['found'], 1)
+                with job_history._database() as connection:
+                    self.assertIsNone(connection.execute('SELECT salary_range FROM prospective_jobs').fetchone()[0])
+                self.assertEqual(salary.backfill(apply=True)['updated'], 1)
+                self.assertEqual(salary.backfill(apply=True)['scanned'], 0)
+            with job_history._database() as connection:
+                self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
+                                 (expected, 'Corrected Co'))
+
     def test_pinterest_salary_disclosure_and_applicant_band(self):
         result = salary.extract_salary(PINTEREST_COMPENSATION)
         self.assertEqual(result['evidence'], [PINTEREST_EVIDENCE])

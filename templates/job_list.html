@@ -176,7 +176,7 @@
         <td>{{ job.source }}</td>
         <td>{{ job.location or '—' }}</td>
         <td>{{ job.remote_status | replace('_', ' ') | title }}</td>
-        <td>{{ job.salary_range | salary_display }}</td>
+        <td>{{ job.salary_range | salary_display(job.company) }}</td>
         <td class="text-nowrap">{{ job.posted_at[:10] if job.posted_at else (job.posted_text or '—') }}</td>
         <td class="text-nowrap">{{ job.processed_at[:10] }}</td>
         <td>{% if job.fit_score is not none %}<span class="badge {{ {'strong': 'text-bg-success', 'possible': 'text-bg-warning', 'weak': 'text-bg-secondary'}[job.fit_tier] }}">{{ job.fit_tier | title }} · {{ job.fit_score }}</span>{% else %}<span class="text-secondary">—</span>{% endif %}</td>

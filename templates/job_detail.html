@@ -223,7 +223,7 @@
           <dt>Source</dt><dd>{{ job.source }}</dd>
           <dt>Location</dt><dd>{{ job.location or '—' }}</dd>
           <dt>Work arrangement</dt><dd>{{ job.remote_status | replace('_', ' ') | title }}</dd>
-          <dt>Salary</dt><dd>{{ job.salary_range | salary_display }}</dd>
+          <dt>Salary</dt><dd>{{ job.salary_range | salary_display(job.company) }}</dd>
           <dt>Posted</dt><dd>{{ job.posted_at or job.posted_text or '—' }}</dd>
           <dt>Saved (UTC)</dt><dd>{{ job.processed_at }}</dd>
           <dt>Job ID</dt><dd class="text-break small">{{ job.job_key }}</dd>

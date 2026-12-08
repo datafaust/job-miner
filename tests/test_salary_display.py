@@ -49,6 +49,24 @@ class SalaryDisplayWebTests(unittest.TestCase):
     setUp = test_job_web.JobWebTests.setUp
     save_idealist = test_job_web.JobWebTests.save_idealist
 
+    def test_toast_company_context_selects_zone_a_on_both_pages(self):
+        from pathlib import Path
+        from job_tools.salary import extract_salary
+        text = (Path(__file__).parent / 'fixtures/toast_compensation.txt').read_text()
+        original = extract_salary(text)['salary_range']
+        key = self.save_idealist('c' * 32, 'Toast Job')
+        with job_history._database() as connection:
+            connection.execute('UPDATE prospective_jobs SET salary_range=?, company=? WHERE job_key=?',
+                               (original, 'Toast', key))
+        for route in ('/', f'/jobs/{key}'):
+            page = self.client.get(route)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn('$133,000–$213,000 USD (NYC; Zone A)'.encode(), page.data)
+            self.assertNotIn('$115,000–$184,000'.encode(), page.data)
+            self.assertNotIn('$104,000–$166,000'.encode(), page.data)
+        with job_history._database() as connection:
+            self.assertEqual(connection.execute('SELECT salary_range FROM prospective_jobs').fetchone()[0], original)
+
     def test_list_and_detail_show_only_nyc_band(self):
         key = self.save_idealist('b' * 32, 'Regional Pay Job')
         original = 'NY: $100k-$150k | NYC: $140k-$180k | California: $120k-$170k'

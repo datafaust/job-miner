@@ -40,6 +40,43 @@ SINGLE = re.compile(rf'{MONEY}\s*{NUMBER}\s*(?:(?:/|per\s+)(?:hour|hr|year|yr|mo
 PAY = re.compile(r'\b(?:salary|salaries|compensation|base pay|pay ranges?|pay rate|annual pay|hourly pay|hourly range|retainer|wage)\b', re.I)
 NON_PAY = re.compile(r'\b(?:bonus|equity|stock|stipend|budget|reimbursement|allowance|revenue|funding|insurance|401k|401\(k\))\b', re.I)
 APPLICANT_PAY_LABEL = re.compile(r'(?:US|U\.S\.|United States)[ -]+based applicants only\s*:?', re.I)
+ZONE_LABEL = re.compile(r'Zone\s+(?:[A-Z]|\d+)\s*:?', re.I)
+
+
+def _standalone_range(text):
+    match = RANGE.match(text)
+    return bool(match and re.fullmatch(rf'(?:\s*{CURRENCY_CODE})?\.?', text[match.end():], re.I))
+
+
+def _join_zone_pay_blocks(chunks):
+    """Keep zone labels attached across a bounded salary-disclosure block."""
+    chunks = list(chunks)
+    for index, chunk in enumerate(chunks):
+        if not re.fullmatch(r'The base salary range for this (?:role|position) is listed below\.', chunk.strip(), re.I):
+            continue
+        cursor = index + 1
+        # These disclosures describe salary setting and other rewards, not
+        # the amounts below. Do not carry context through arbitrary benefits.
+        for _ in range(3):
+            if cursor >= len(chunks):
+                break
+            prose = chunks[cursor].strip()
+            if len(prose) > 400 or not re.fullmatch(
+                r'(?:The starting salary will be determined based on .+|'
+                r'In addition to base salary, our total rewards components include .+|'
+                r'You can learn more about how we align pay with local labor markets in our Geographic Pay Zone Philosophy)\.',
+                prose, re.I) or RANGE.search(prose) or SINGLE.search(prose):
+                break
+            cursor += 1
+        for _ in range(8):
+            if cursor + 1 >= len(chunks) or not ZONE_LABEL.fullmatch(chunks[cursor].strip()):
+                break
+            amount = chunks[cursor + 1].strip()
+            if not _standalone_range(amount):
+                break
+            chunks[cursor + 1] = ' '.join((chunk.strip(), chunks[cursor].strip(), amount))
+            cursor += 2
+    return chunks
 
 
 def _join_applicant_pay_blocks(chunks):
@@ -55,8 +92,7 @@ def _join_applicant_pay_blocks(chunks):
             continue
         amount = chunks[index + 1].strip()
         # Require the next line to contain just a currency-qualified pay band.
-        match = RANGE.match(amount)
-        if not match or not re.fullmatch(rf'(?:\s*{CURRENCY_CODE})?\.?', amount[match.end():], re.I):
+        if not _standalone_range(amount):
             continue
         for prior in reversed(chunks[max(0, index - 6):index]):
             prior = prior.strip()
@@ -83,6 +119,7 @@ def extract_salary(text):
     text = re.sub(r'[^\S\n]+', ' ', text)
     chunks = re.split(r'\n+|(?<=[.!?])\s+(?=[A-Z])', text)
     chunks = _join_applicant_pay_blocks(chunks)
+    chunks = _join_zone_pay_blocks(chunks)
     # A compensation heading may introduce several location/range pairs.
     # Carry it only through short labels and amount lines, never across prose
     # or a benefits heading.
@@ -189,7 +226,7 @@ _NY = re.compile(r'\b(?:New York(?: City)?|NYC|NY)\b', re.I)
 _NYC = re.compile(r'\b(?:New York City|NYC|Manhattan|Brooklyn|Queens|Bronx|Staten Island)\b', re.I)
 _US = re.compile(r'\b(?:US|USA|United States|U\.S\.|US-wide)\b', re.I)
 _FOREIGN = re.compile(r'\b(?:Canada|Canadian|CAD|EUR|GBP|AUD|UK|United Kingdom|Europe|Germany|France|Australia|India)\b|[£€]', re.I)
-_REGION = re.compile(r'\b(?:CA|California|WA|Washington|NJ|New Jersey|CT|Connecticut|Denver|Colorado|San Francisco|Seattle|Los Angeles|NYC|NY|New York|US|USA|United States|Canada|Canadian|Toronto|Zone\s+\d)\b', re.I)
+_REGION = re.compile(r'\b(?:CA|California|WA|Washington|NJ|New Jersey|CT|Connecticut|Denver|Colorado|San Francisco|Seattle|Los Angeles|NYC|NY|New York|US|USA|United States|Canada|Canadian|Toronto|Zone\s+(?:[A-Z]|\d+))\b', re.I)
 _OTHER_REGIONS = (
     r'\b(?:Alabama|Alaska|Arizona|Arkansas|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|'
     r'Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|'
@@ -244,7 +281,7 @@ def _nyc_salary_rank(region):
     return 0
 
 
-def format_salary(value):
+def format_salary(value, company=None):
     """Compact salary display for an NYC applicant.
 
     Prefer NYC, then NY, national, and unqualified bands. Nearby regional
@@ -272,7 +309,12 @@ def format_salary(value):
             currency_text = match.group() + ' ' + after[:10]
             if _FOREIGN.search(region + ' ' + currency_text):
                 continue
-            rank = _nyc_salary_rank(region)
+            zone = re.search(r'\bZone\s+([A-Z]|\d+)\b', region, re.I)
+            # Toast's published policy assigns NYC to Zone A. Never apply this
+            # employer-specific mapping to another company's zone names.
+            # Verified 2026-12-08: https://careers.toasttab.com/us-pay-zones
+            toast_nyc = (company or '').strip().casefold() == 'toast' and zone and zone.group(1).upper() == 'A'
+            rank = 9 if toast_nyc else _nyc_salary_rank(region)
             numbers = _range_numbers(match.group())
             def number(raw):
                 from decimal import Decimal
@@ -290,6 +332,8 @@ def format_salary(value):
             if unit:
                 raw_unit = (unit.group(1) or unit.group(2)).lower()
                 compact += '/' + {'yr': 'year', 'hr': 'hour', 'annual': 'year', 'annually': 'year', 'hourly': 'hour'}.get(raw_unit, raw_unit)
+            if toast_nyc:
+                compact += ' (NYC; Zone A)'
             if 2 <= rank <= 5:
                 label = {5: 'New York outside NYC', 4: 'New Jersey', 3: 'Connecticut', 2: 'Pennsylvania'}[rank]
                 compact += f' ({label}; nearby reference, NYC pay not listed)'
