@@ -511,7 +511,7 @@ class JobWebTests(unittest.TestCase):
         }).status_code, 400)
 
     def test_render_download_and_validation_gate(self):
-        from test_resume_selection import INVENTORY, SELECTION
+        from tests.test_resume_selection import INVENTORY, SELECTION
 
         key = self.save_idealist("e" * 32, "Engineer")
         task_id = str(uuid4())
@@ -538,9 +538,12 @@ class JobWebTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn("attachment;", response.headers["Content-Disposition"])
             filename = re.search(r'filename=([^;]+)', response.headers["Content-Disposition"]).group(1).strip('"')
+            from job_tools.application_documents import outgoing_filename
+            self.assertEqual(filename, outgoing_filename('resume'))
+            saved_status = tasks.read_status(task_dir)
+            filename = Path(saved_status['resume_file']).name
             self.assertRegex(filename, rf"^resume-\d{{8}}T\d{{12}}Z-{task_id}-[0-9a-f]{{32}}\.docx$")
             self.assertTrue((self.root / "generated_resumes" / filename).is_file())
-            saved_status = tasks.read_status(task_dir)
             self.assertTrue(saved_status["resume_generated_at"])
             self.assertEqual(saved_status["resume_file"], str(self.root / "generated_resumes" / filename))
             self.assertIn(b'aria-label="Resume generated"', self.client.get("/").data)

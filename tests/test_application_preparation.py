@@ -12,6 +12,7 @@ from uuid import uuid4
 import job_miner.web.app as web
 from job_miner.workers import application as worker
 from job_tools import application_forms as forms, cover_letters as letters, resume_web_tasks as tasks
+from job_tools import application_documents as documents
 
 TARGET = 'https://job-boards.greenhouse.io/acme/jobs/123'
 
@@ -28,6 +29,8 @@ class ApplicationPreparationTests(unittest.TestCase):
             (forms, 'BROWSER_PROFILE', self.root / 'browser'),
             (tasks, 'TASK_ROOT', self.root / 'resumes'),
             (letters, 'TASK_ROOT', self.root / 'letters'),
+            (documents, 'UPLOAD_ROOT', self.root / 'finals'),
+            (documents, 'PACKAGE_ROOT', self.root / 'packages'),
             (web, '_job', lambda job_id: self.job if job_id == 'job-a' else None),
         ):
             self.enterContext(patch.object(obj, name, value))
@@ -70,7 +73,7 @@ class ApplicationPreparationTests(unittest.TestCase):
         response = self.start(token, remember='yes')
         self.assertEqual(response.status_code, 302)
         directory = self.directory(response)
-        self.assertEqual((directory / 'resume.docx').read_bytes(), self.resume.read_bytes())
+        self.assertEqual((directory / documents.outgoing_filename('resume')).read_bytes(), self.resume.read_bytes())
         inputs = json.loads((directory / 'input.json').read_text())
         self.assertEqual(inputs['documents']['resume']['sha256'], letters.digest(self.resume))
         self.assertEqual(inputs['profile']['email'], 'applicant@example.test')
@@ -123,7 +126,7 @@ class ApplicationPreparationTests(unittest.TestCase):
         with patch.object(letters, 'render_docx', side_effect=lambda *args: args[-1].write_bytes(b'letter')):
             response = self.start(cover_letter='1')
         self.assertEqual(response.status_code, 302)
-        self.assertEqual((self.directory(response) / 'cover_letter.docx').read_bytes(), b'letter')
+        self.assertEqual((self.directory(response) / documents.outgoing_filename('cover_letter')).read_bytes(), b'letter')
 
     def test_session_commands_require_bound_token_and_do_not_mutate_worker_status(self):
         response = self.start()

@@ -12,6 +12,7 @@ from itsdangerous import BadSignature, SignatureExpired
 from job_miner.paths import PROJECT_DIR
 from job_tools import cover_letters as letters, resume_models
 from job_tools import resume_web_tasks as tasks
+from job_tools.application_documents import outgoing_filename
 
 
 def register(app, web):
@@ -141,5 +142,5 @@ def register(app, web):
             letters.render_docx(draft, evidence, identity, generation_date, output)
             status.update(reviewed_at=tasks.now_utc())
             tasks.write_status(directory, status)
-        return send_file(output, as_attachment=True, download_name=f'cover-letter-{task_id}.docx',
+        return send_file(output, as_attachment=True, download_name=outgoing_filename('cover_letter'),
                          mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document')

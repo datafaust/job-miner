@@ -1,51 +1,16 @@
 """Explicit, signed saves of selected application documents to OneDrive."""
 import fcntl
 import hashlib
-import json
-from pathlib import Path
-from uuid import UUID
 
 import requests
 from flask import abort, render_template, request, url_for
 from itsdangerous import BadSignature
 
-from job_tools.application_documents import document, read_document, content
+from job_tools.application_documents import available, package, folder_for_job, read_document
 from job_miner.paths import PROJECT_DIR
-from job_tools import cover_letters as letters, onedrive, resume_web_tasks as tasks
+from job_tools import onedrive, resume_web_tasks as tasks
 
 EXPORT_ROOT = PROJECT_DIR / 'generated_onedrive_exports'
-
-
-def folder_for_job(job, candidates):
-    """Prefer current job metadata, then explicit metadata saved with its documents."""
-    company = job.get('company')
-    title = job.get('title')
-    if title == 'Untitled posting':
-        title = None
-    for kind, status in candidates:
-        company = company or status.get('company')
-        try:
-            if kind == 'resume':
-                metadata = json.loads((Path(status['run_dir']) / 'manifest.json').read_text())
-            else:
-                directory = letters.TASK_ROOT / str(UUID(status['task_id']))
-                metadata = json.loads((directory / 'input.json').read_text()).get('job', {})
-            company = company or metadata.get('company')
-            title = title or metadata.get('title')
-        except (ValueError, OSError, KeyError):
-            pass
-    # Some postings have structured company metadata before facts are extracted.
-    if not company and job.get('detail_file'):
-        try:
-            raw = json.loads(Path(job['detail_file']).read_text())
-            value = raw.get('company_name') or raw.get('_job_miner_company') or raw.get('company')
-            if isinstance(value, dict):
-                value = value.get('display_name') or value.get('name')
-            if isinstance(value, str):
-                company = value
-        except (ValueError, OSError, AttributeError):
-            pass
-    return onedrive.job_folder_name(company, title, job['job_key'])
 
 
 def register(app, web):
@@ -54,20 +19,9 @@ def register(app, web):
         job = web._job(job_id)
         if job is None:
             abort(404)
-        candidates = []
-        resume = tasks.latest_generated_for_job(job_id)
-        if resume:
-            candidates.append(('resume', resume))
-        candidates.extend(('cover_letter', status) for status in
-                          tasks.recent_for_job(job_id, root=letters.TASK_ROOT, limit=100)
-                          if status.get('state') == 'ready_for_review')
-        documents = []
-        for kind, status in candidates:
-            try:
-                documents.append(document(kind, status))
-            except (OSError, ValueError, KeyError):
-                continue
-        folder = folder_for_job(job, candidates)
+        documents = available(job_id)
+        candidates = [(item['kind'], read_document(item, job_id)) for item in documents]
+        folder = folder_for_job(job, candidates) + ' - ' + hashlib.sha256(job_id.encode()).hexdigest()[:8]
         token = web.confirmation_signer.dumps({'action': 'onedrive_upload', 'job_id': job_id,
                                                'folder': folder, 'documents': documents})
         return render_template('onedrive_confirm.html', job=job, documents=documents,
@@ -91,7 +45,7 @@ def register(app, web):
                 abort(409, 'Review the selected documents before saving.')
             selected = [data['documents'][int(index)] for index in indexes]
             # Validate every selected version before any external write.
-            payloads = [(item, content(item, read_document(item, job_id))) for item in selected]
+            package_dir, manifest = package(job, selected, folder=data['folder'])
         except BadSignature:
             abort(400, 'Confirmation expired. Reload and try again.')
         except (ValueError, KeyError, OSError) as error:
@@ -106,15 +60,17 @@ def register(app, web):
                 with requests.Session() as session:
                     # A web request must never wait for a device-code prompt.
                     session.headers['Authorization'] = 'Bearer ' + onedrive.access_token(interactive=False)
-                    folder = onedrive.ensure_folder(session, onedrive.parent_folder(session), data['folder'])
+                    parent = onedrive.ensure_folder(session, onedrive.parent_folder(session), manifest['job_folder'])
+                    folder = onedrive.ensure_folder(session, parent, manifest['version'])
                     folder_url = folder['webUrl']
-                    for item, body in payloads:
+                    for item in manifest['documents'].values():
+                        body = (package_dir / item['filename']).read_bytes()
                         key = hashlib.sha256((folder['id'] + item['filename']).encode()).hexdigest()
-                        if receipts.get(key) == item['digest']:
+                        if receipts.get(key) == item['sha256']:
                             saved.append(item['filename'] + ' (already saved)')
                             continue
                         onedrive.upload_document(session, folder, item['filename'], body)
-                        receipts[key] = item['digest']
+                        receipts[key] = item['sha256']
                         tasks.write_status(directory, receipts)
                         saved.append(item['filename'])
             except (ValueError, OSError, requests.RequestException):

@@ -36,6 +36,7 @@ from job_miner.paths import PROJECT_DIR
 from job_tools import resume_models
 from job_tools import cover_letters
 from job_tools import application_forms
+from job_tools.application_documents import outgoing_filename
 
 
 PAGE_SIZE = 25
@@ -769,7 +770,7 @@ def resume_render(task_id):
             message=f"The resume could not be generated: {error}",
         ), 422
     return send_file(
-        output, as_attachment=True, download_name=filename,
+        output, as_attachment=True, download_name=outgoing_filename('resume'),
         mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     )
 
@@ -813,6 +814,9 @@ register_onedrive(app, sys.modules[__name__])
 
 from job_miner.web.applications import register as register_applications
 register_applications(app, sys.modules[__name__])
+
+from job_miner.web.documents import register as register_documents
+register_documents(app, sys.modules[__name__])
 
 from job_miner.web.experiments import register as register_experiments
 register_experiments(app, confirmation_signer)

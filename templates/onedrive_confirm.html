@@ -5,15 +5,15 @@
 <h1 class="h3 mt-3">Save to OneDrive</h1>
 <p>{{ job.company or '' }}{% if job.company %} · {% endif %}{{ job.title }}</p>
 <p>Destination: <strong>resumes_2026 / {{ folder }}</strong></p>
-<p>Choose the resume, a cover letter, or both. Each version keeps its own filename.</p>
+<p>Choose one resume, one cover letter, or both. Each selection is saved in a separate version folder with filenames using your name.</p>
 {% if documents %}
 <form method="post" action="{{ url_for('onedrive_save', job_id=job.job_key) }}">
 <input type="hidden" name="token" value="{{ token }}">
 {% for item in documents %}
 <div class="card card-body mb-3">
-<label><input type="checkbox" name="documents" value="{{ loop.index0 }}"> <strong>{{ 'Resume' if item.kind == 'resume' else 'Cover letter' }}</strong> · {{ item.created_at }}</label>
-<span class="small text-break">{{ item.filename }}</span>
-<a class="small" href="{{ url_for('resume_status' if item.kind == 'resume' else 'cover_letter_status', task_id=item.task_id) }}">Review this version</a>
+<label><input type="checkbox" name="documents" value="{{ loop.index0 }}"> <strong>{{ 'Resume' if item.kind == 'resume' else 'Cover letter' }}{{ ' · Edited final' if item.source == 'uploaded' else '' }}</strong> · {{ item.created_at }}</label>
+<span class="small text-break">{{ item.outgoing_name }}</span>
+<a class="small" href="{{ document_download_url(job.job_key, item) }}">Download this version for review</a>
 </div>
 {% endfor %}
 <label><input type="checkbox" name="reviewed" value="yes" required> I reviewed the selected documents and destination.</label>

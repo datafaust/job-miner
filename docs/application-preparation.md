@@ -76,6 +76,40 @@ returns the existing task. A stopped worker is reported after its heartbeat expi
 it cannot restore an unsaved application. Close an orphaned application browser
 before starting again if Chromium reports its dedicated profile is in use.
 
+## Document names and edited finals
+
+Downloads, browser attachments, and OneDrive saves use `fausto-lopez-resume.docx`
+and `fausto-lopez-cover-letter.docx`. Set `APPLICATION_FILENAME_PREFIX` in `.env` to
+change the prefix. PDF finals keep the `.pdf` extension. Internal generated filenames
+remain unchanged so existing status records and source snapshots keep working.
+
+Click **Documents · download or upload edited finals** on the posting to import a
+reviewed DOCX or PDF (up to 10 MB). Uploaded files become separate versions for that
+job. Edited finals are listed first in the application picker; generated versions
+remain selectable. Each kind can be selected separately. Importing a resume does
+not update the accomplishment inventory or regenerate its cover letter. Review that
+the selected letter still matches your edited resume.
+
+Application preparation and OneDrive save create or reuse an immutable local package:
+
+```text
+generated_application_packages/
+  Acme - Engineer - <job-reference>/
+    version-<selection-reference>/
+      fausto-lopez-resume.docx
+      fausto-lopez-cover-letter.docx
+      manifest.json
+```
+
+The manifest records the selected source versions and file hashes. A new selection
+gets another version folder, so clean filenames never overwrite a previous version.
+OneDrive mirrors the job/version folders and uploads only the selected documents.
+An unchanged selection reuses the existing package, including already rendered
+cover letter bytes. The manifest stays local. Edited finals are stored under
+ignored `generated_final_documents/`; packages and finals have private parent
+directories and contain personal data. Import edits through the documents page
+rather than changing package files in place.
+
 ## Local data and implementation
 
 Requests live in ignored `generated_application_requests/<uuid>/` directories,

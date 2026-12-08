@@ -10,6 +10,7 @@ from uuid import uuid4
 import job_miner.web.app as web
 import job_miner.web.onedrive as routes
 from job_tools import cover_letters as letters, onedrive, resume_web_tasks as tasks
+from job_tools import application_documents as documents
 
 
 class OneDriveWebTests(unittest.TestCase):
@@ -22,6 +23,8 @@ class OneDriveWebTests(unittest.TestCase):
             (tasks, 'TASK_ROOT', self.root / 'resumes'),
             (letters, 'TASK_ROOT', self.root / 'letters'),
             (routes, 'EXPORT_ROOT', self.root / 'exports'),
+            (documents, 'UPLOAD_ROOT', self.root / 'finals'),
+            (documents, 'PACKAGE_ROOT', self.root / 'packages'),
             (web, '_job', lambda job_id: self.job if job_id == 'job-a' else None),
         ):
             patcher = patch.object(obj, name, value)
@@ -69,16 +72,16 @@ class OneDriveWebTests(unittest.TestCase):
     def test_preview_has_destination_and_never_contacts_onedrive(self):
         page, _ = self.confirm()
         self.assertIn('Acme - Health - Data- Engineer', page.text)
-        self.assertIn(self.resume.name, page.text)
+        self.assertIn(documents.outgoing_filename('resume'), page.text)
         self.assertIn('Cover letter', page.text)
         self.auth.assert_not_called()
         self.upload.assert_not_called()
 
-    def test_resume_only_preserves_uid_and_duplicate_click_is_skipped(self):
+    def test_resume_uses_clean_filename_and_duplicate_click_is_skipped(self):
         _, token = self.confirm()
         self.assertEqual(self.save(token).status_code, 200)
         call = self.upload.call_args
-        self.assertEqual(call.args[2:], (self.resume.name, b'reviewed resume'))
+        self.assertEqual(call.args[2:], (documents.outgoing_filename('resume'), b'reviewed resume'))
         self.assertEqual(self.save(token).status_code, 200)
         self.assertEqual(self.upload.call_count, 1)
         self.auth.assert_called_with(interactive=False)
@@ -91,7 +94,7 @@ class OneDriveWebTests(unittest.TestCase):
         renderer = self.mock(letters, 'render_docx', side_effect=render)
         self.assertEqual(self.save(token).status_code, 200)
         renderer.assert_called_once()
-        self.assertIn(self.letter_id, self.upload.call_args.args[2])
+        self.assertEqual(self.upload.call_args.args[2], documents.outgoing_filename('cover_letter'))
         self.assertEqual(self.upload.call_args.args[3], b'reviewed letter')
 
     def test_bad_confirmation_review_or_selection_never_uploads(self):
@@ -125,8 +128,9 @@ class OneDriveWebTests(unittest.TestCase):
         _, token = self.confirm()
         self.assertEqual(self.save(token).status_code, 200)
         self.assertEqual(self.upload.call_count, 2)
-        self.assertEqual(self.upload.call_args.args[2], newer.name)
-        self.assertEqual(self.folder.call_args_list[0].args[2], self.folder.call_args_list[1].args[2])
+        self.assertEqual(self.upload.call_args.args[2], documents.outgoing_filename('resume'))
+        self.assertEqual(self.folder.call_args_list[0].args[2], self.folder.call_args_list[2].args[2])
+        self.assertNotEqual(self.folder.call_args_list[1].args[2], self.folder.call_args_list[3].args[2])
 
     def test_partial_failure_records_success_and_retry_skips_it(self):
         self.mock(letters, 'render_docx', side_effect=lambda *args: args[-1].write_bytes(b'letter'))
@@ -134,7 +138,7 @@ class OneDriveWebTests(unittest.TestCase):
         self.upload.side_effect = [{}, onedrive.GraphError(503)]
         response = self.save(token, ('0', '1'))
         self.assertEqual(response.status_code, 502)
-        self.assertIn(self.resume.name, response.text)
+        self.assertIn(documents.outgoing_filename('resume'), response.text)
         self.upload.side_effect = None
         self.assertEqual(self.save(token, ('0', '1')).status_code, 200)
         self.assertEqual(self.upload.call_count, 3)

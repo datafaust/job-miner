@@ -11,7 +11,7 @@ from itsdangerous import BadSignature
 from job_miner.paths import PROJECT_DIR
 from job_tools import application_documents as documents
 from job_tools import application_forms as forms
-from job_tools import cover_letters as letters, resume_web_tasks as tasks
+from job_tools import resume_web_tasks as tasks
 
 ACTIVE_STATES = {'queued', 'running', 'ready_for_review', 'needs_attention'}
 
@@ -29,17 +29,7 @@ def register(app, web):
         job = web._job(job_id)
         if job is None:
             abort(404)
-        candidates = [('resume', status) for status in tasks.recent_for_job(job_id, limit=100)
-                      if status.get('resume_generated_at') and status.get('resume_file')]
-        candidates.sort(key=lambda item: item[1]['resume_generated_at'], reverse=True)
-        candidates += [('cover_letter', status) for status in tasks.recent_for_job(
-            job_id, root=letters.TASK_ROOT, limit=100) if status.get('state') == 'ready_for_review']
-        available = []
-        for kind, status in candidates:
-            try:
-                available.append(documents.document(kind, status))
-            except (OSError, ValueError, KeyError):
-                continue
+        available = documents.available(job_id)
         try:
             target = forms.greenhouse_url(job.get('url', ''))
         except ValueError:
@@ -88,8 +78,7 @@ def register(app, web):
                     raise ValueError('Document selection does not match its type.')
                 selected.append(item)
             # Resolve all versions before starting any browser or writing profile preferences.
-            payloads = [(item, documents.content(item, documents.read_document(item, job_id)))
-                        for item in selected]
+            package_dir, package = documents.package(job, selected)
         except BadSignature:
             abort(400, 'Confirmation expired. Return to the posting and try again.')
         except (ValueError, OSError, KeyError, TypeError) as error:
@@ -104,12 +93,10 @@ def register(app, web):
             message='Waiting for the application browser to start.')
         try:
             pinned = {}
-            for item, body in payloads:
-                # Use fixed local names; request data cannot choose filesystem paths.
-                name = item['kind'] + '.docx'
-                (directory / name).write_bytes(body)
-                pinned[item['kind']] = dict(filename=name, sha256=letters.digest(directory / name),
-                                            source=item)
+            for kind, item in package['documents'].items():
+                name = item['filename']
+                (directory / name).write_bytes((package_dir / name).read_bytes())
+                pinned[kind] = item
             (directory / 'input.json').write_text(json.dumps({'profile': profile, 'documents': pinned}))
             tasks.write_status(directory, status)
             if request.form.get('remember') == 'yes':

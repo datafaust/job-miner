@@ -16,15 +16,15 @@
     {% if not target %}<p class="small">This posting has no supported hosted URL. Paste the matching job's Greenhouse URL, such as https://job-boards.greenhouse.io/company/jobs/12345. Custom company career pages are not supported yet.</p>{% endif %}
     <label class="form-label" for="application-resume">Resume</label>
     <select class="form-select mb-3" id="application-resume" name="resume" required>
-      {% for item in documents %}{% if item.kind == 'resume' %}<option value="{{ loop.index0 }}">{{ item.created_at }} · {{ item.filename }}</option>{% endif %}{% endfor %}
+      {% for item in documents %}{% if item.kind == 'resume' %}<option value="{{ loop.index0 }}">{{ 'Edited final · ' if item.source == 'uploaded' else '' }}{{ item.created_at }} · {{ item.outgoing_name }}</option>{% endif %}{% endfor %}
     </select>
     <label class="form-label" for="application-cover">Cover letter (optional)</label>
     <select class="form-select mb-3" id="application-cover" name="cover_letter">
       <option value="">Do not attach a cover letter</option>
-      {% for item in documents %}{% if item.kind == 'cover_letter' %}<option value="{{ loop.index0 }}">{{ item.created_at }} · {{ item.filename }}</option>{% endif %}{% endfor %}
+      {% for item in documents %}{% if item.kind == 'cover_letter' %}<option value="{{ loop.index0 }}">{{ 'Edited final · ' if item.source == 'uploaded' else '' }}{{ item.created_at }} · {{ item.outgoing_name }}</option>{% endif %}{% endfor %}
     </select>
     <details class="mb-3"><summary>Review available documents</summary>
-      {% for item in documents %}<p class="small text-break"><a href="{{ url_for('resume_status' if item.kind == 'resume' else 'cover_letter_status', task_id=item.task_id) }}" target="_blank" rel="noopener">{{ item.filename }}</a></p>{% endfor %}
+      {% for item in documents %}<p class="small text-break"><a href="{{ document_download_url(job.job_key, item) }}">{{ 'Edited final · ' if item.source == 'uploaded' else '' }}{{ item.created_at }} · {{ item.outgoing_name }}</a></p>{% endfor %}
     </details>
     <h2 class="h5">Your application details</h2>
     <div class="row">
@@ -42,6 +42,6 @@
     <p><label><input type="checkbox" name="reviewed" value="yes" required> I reviewed the selected documents, my details, and the destination. Start filling this application and uploading the selected documents.</label></p>
     <button class="btn btn-primary" type="submit">Open browser and prepare application</button>
   </form>
-  {% else %}<p>Render a tailored resume for this job before preparing an application.</p>{% endif %}
+  {% else %}<p>Render a tailored resume for this job or <a href="{{ url_for('application_documents', job_id=job.job_key) }}">upload an edited final resume</a> before preparing an application.</p>{% endif %}
 </div>
 {% endblock %}

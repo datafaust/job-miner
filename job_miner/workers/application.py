@@ -3,6 +3,7 @@ import fcntl
 import json
 import sys
 import time
+from pathlib import Path
 from uuid import UUID
 
 from job_tools import application_forms as forms, cover_letters as letters
@@ -47,8 +48,12 @@ def browser_session(directory, status):
     profile = forms.validate_profile(data['profile'])
     documents = {}
     for kind, item in data['documents'].items():
-        path = directory / (kind + '.docx')
-        if kind not in ('resume', 'cover_letter') or letters.digest(path) != item['sha256']:
+        filename = item.get('filename', kind + '.docx')
+        if (kind not in ('resume', 'cover_letter') or Path(filename).name != filename
+                or Path(filename).suffix not in ('.docx', '.pdf')):
+            raise ValueError('Invalid pinned document filename.')
+        path = directory / filename
+        if letters.digest(path) != item['sha256']:
             raise ValueError('Pinned document changed.')
         documents[kind] = path
     target = forms.greenhouse_url(status['target'])
