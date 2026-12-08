@@ -18,6 +18,12 @@ CLOVER_COMPENSATION = (
 )
 DOORDASH_PAY_LABEL = 'The national base pay range for this position within the United States, including Illinois and Colorado.'
 DOORDASH_COMPENSATION = DOORDASH_PAY_LABEL + '\n$93,800—$138,000 USD'
+AFFIRM_COMPENSATION = (
+    'Base Pay Grade - L\nEquity Grade - 6\n'
+    'Base pay is part of a total compensation package that may include equity rewards and monthly stipends.\n'
+    'USA base pay range (CA, WA, NY, NJ, CT) per year:\u00a0165,000\u00a0-\u00a0225,000 USD\n'
+    'USA base pay range (all other U.S. states) per year:\u00a0146,000\u00a0-\u00a0206,000 USD'
+)
 
 
 class SalaryTests(unittest.TestCase):
@@ -175,6 +181,47 @@ class SalaryTests(unittest.TestCase):
             with job_history._database() as connection:
                 self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
                                  (DOORDASH_COMPENSATION.replace('\n', ' '), 'Corrected Co'))
+
+    def test_currency_after_range_preserves_affirm_regions_and_pay_period(self):
+        expected = [line.replace('\u00a0', ' ') for line in AFFIRM_COMPENSATION.splitlines()[-2:]]
+        result = salary.extract_salary(AFFIRM_COMPENSATION)
+        self.assertEqual(result['evidence'], expected)
+        self.assertEqual(salary.format_salary(result['salary_range']), '$165,000–$225,000 USD/year')
+        for text in ('Salary: 100k–120k USD per year', 'Salary: 100,000 - 120,000 USD/year',
+                     'Salary: USD 100,000 - 120,000 per year'):
+            with self.subTest(text=text):
+                self.assertEqual(salary.extract_salary(text)['salary_range'], text)
+                self.assertEqual(salary.format_salary(text), '$100,000–$120,000 USD/year')
+        foreign = 'Salary: 100,000 - 120,000 CAD per year'
+        self.assertEqual(salary.extract_salary(foreign)['salary_range'], foreign)
+        self.assertEqual(salary.format_salary(foreign), 'No US salary listed')
+        for text in ('Salary: 100000 to 150000', 'Salary: -100,000 - 120,000 USD',
+                     'Salary: 1 - 2 USD', 'Salary: 100,000 - 120,000 USDollars',
+                     'Equipment stipend: 1,000 - 2,000 USD',
+                     'Salary competitive. Equity: 100,000 - 120,000 USD'):
+            with self.subTest(text=text):
+                self.assertIsNone(salary.extract_salary(text))
+
+    def test_affirm_greenhouse_ingestion_and_missing_salary_backfill(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'
+        ):
+            path = Path(directory) / 'JOB_greenhouse_affirm_8196112003.json'
+            url = 'https://job-boards.greenhouse.io/affirm/jobs/8196112003'
+            path.write_text(json.dumps(dict(title='Software Engineer II, Backend', company_name='Affirm',
+                absolute_url=url, location={'name': 'Remote US'},
+                content='<p>' + AFFIRM_COMPENSATION.replace('\n', '</p><p>') + '</p>')))
+            job_history.record_processed(url, str(path))
+            expected = salary.extract_salary(AFFIRM_COMPENSATION)['salary_range']
+            self.assertEqual(prospects.extract_and_save(url, str(path))['salary_range'], expected)
+            with job_history._database() as connection:
+                connection.execute("UPDATE prospective_jobs SET salary_range = NULL, company = 'Corrected Co'")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(salary.backfill(apply=True)['updated'], 1)
+                self.assertEqual(salary.backfill(apply=True)['scanned'], 0)
+            with job_history._database() as connection:
+                self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
+                                 (expected, 'Corrected Co'))
 
     def test_backfill_preview_apply_idempotence_and_pipeline(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'):

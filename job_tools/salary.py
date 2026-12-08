@@ -8,14 +8,23 @@ import re
 
 from job_tools import job_history
 
-MONEY = r'(?:USD|CAD|AUD|GBP|EUR|US\$|CA\$|A\$|[$£€])'
+CURRENCY_CODE = r'(?:USD|CAD|AUD|GBP|EUR)'
+MONEY = rf'(?:{CURRENCY_CODE}|US\$|CA\$|A\$|[$£€])'
 NUMBER = r'\d+(?:,\d{3})*(?:\.\d+)?[kK]?'
 # UTF-8 en/em dashes sometimes arrive decoded as Latin-1 or Windows-1252.
 # Match those exact sequences only between amounts; retain original evidence.
 MISDECODED_DASH = r'\u00e2(?:\u0080[\u0093\u0094]|\u20ac[\u201c\u201d])'
 RANGE_SEPARATOR = rf'(?:-|–|—|to|{MISDECODED_DASH})'
-RANGE = re.compile(
-    rf'(?<![\w,]){MONEY}\s*{NUMBER}\s*{RANGE_SEPARATOR}\s*(?:{MONEY}\s*)?{NUMBER}(?![\w,])', re.I)
+
+
+def _range_pattern(amount):
+    # Require an explicit currency before the range or a currency code after it.
+    # The suffix form must not start partway through a signed/decimal amount.
+    return (rf'(?<![\w,])(?:{MONEY}\s*{amount}\s*{RANGE_SEPARATOR}\s*(?:{MONEY}\s*)?{amount}'
+            rf'|(?<![-+.$£€]){amount}\s*{RANGE_SEPARATOR}\s*{amount}\s*{CURRENCY_CODE}\b)(?![\w,])')
+
+
+RANGE = re.compile(_range_pattern(NUMBER), re.I)
 SINGLE = re.compile(rf'{MONEY}\s*{NUMBER}\s*(?:(?:/|per\s+)(?:hour|hr|year|yr|month|week)|annually|hourly)\b', re.I)
 PAY = re.compile(r'\b(?:salary|salaries|compensation|base pay|pay ranges?|pay rate|annual pay|hourly pay|hourly range|retainer|wage)\b', re.I)
 NON_PAY = re.compile(r'\b(?:bonus|equity|stock|stipend|budget|reimbursement|allowance|revenue|funding|insurance|401k|401\(k\))\b', re.I)
@@ -130,10 +139,8 @@ def main():
 
 
 # Display formatting is separate from extraction: saved evidence stays intact.
-_DISPLAY_AMOUNT = rf'(?:{MONEY}\s*)?{NUMBER}'
 _PERIOD = r'(?:\s*(?:/\s*|per\s+)(?:year|yr|hour|hr|month|week)|\s+(?:annually|hourly))'
-_DISPLAY_RANGE = re.compile(
-    rf'(?<![\w,]){MONEY}\s*{NUMBER}(?:{_PERIOD})?\s*{RANGE_SEPARATOR}\s*{_DISPLAY_AMOUNT}(?:{_PERIOD})?', re.I)
+_DISPLAY_RANGE = re.compile(_range_pattern(rf'{NUMBER}(?:{_PERIOD})?'), re.I)
 _NY = re.compile(r'\b(?:New York(?: City)?|NYC|NY)\b', re.I)
 _US = re.compile(r'\b(?:US|USA|United States|U\.S\.|US-wide)\b', re.I)
 _FOREIGN = re.compile(r'\b(?:Canada|Canadian|CAD|EUR|GBP|AUD|UK|United Kingdom|Europe|Germany|France|Australia|India)\b|[£€]', re.I)
