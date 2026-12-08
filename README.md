@@ -35,6 +35,22 @@ Start the web app, then open <http://127.0.0.1:5055> to search, browse jobs, and
 python -m job_miner.web.app
 ```
 
+On a job detail page, **Prepare application** can open a visible Greenhouse form,
+fill approved profile details, and attach a selected resume and optional cover
+letter for your review and manual submission. Install Chromium with
+`.venv/bin/python -m playwright install chromium` first. The browser opens on the
+computer running Job Miner and requires desktop access.
+See [application preparation](docs/application-preparation.md) for setup, saved
+answers, session controls, and limitations.
+
+**Documents · download or upload edited finals** on each posting lets you download
+cleanly named files or import a reviewed DOCX/PDF edited in Word or OneDrive.
+Downloads and attachments use `fausto-lopez-resume` and `fausto-lopez-cover-letter`
+(override `APPLICATION_FILENAME_PREFIX` in `.env`). OneDrive and browser preparation
+share local packages under `generated_application_packages/Company - Title - Job/version/`;
+previous versions and generated originals are preserved. See
+[document versions](docs/application-preparation.md#document-names-and-edited-finals).
+
 Search from the terminal without AI (no Ollama required):
 
 ```sh

@@ -135,22 +135,14 @@ def upload_document(session, folder, filename, content):
 
 
 def upload(session, parent, company, position, resume, cover_letter):
-    name = folder_name(company, position)
-    parent_id = quote(parent['id'], safe='')
-    folder = graph(session, 'GET', f'/me/drive/items/{parent_id}:/{quote(name, safe="")}', missing_ok=True)
-    if folder is None:
-        folder = graph(session, 'POST', f'/me/drive/items/{parent_id}/children', json={
-            'name': name, 'folder': {}, '@microsoft.graph.conflictBehavior': 'fail',
-        })
-    if 'folder' not in folder:
-        raise ValueError('An existing file has the intended job folder name.')
-    print('Destination:', folder['webUrl'], flush=True)
+    from job_tools.application_documents import outgoing_filename
+    folder = ensure_folder(session, parent, folder_name(company, position))
     # Each explicit save gets a version so previous documents remain available.
     version = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '-' + uuid.uuid4().hex[:8]
-    for label, source in [('Resume', resume), ('Cover Letter', cover_letter)]:
-        filename = f'{label} - {version}{source.suffix.lower()}'
-        path = f'/me/drive/items/{quote(folder["id"], safe="")}:/{quote(filename, safe="")}:/content'
+    folder = ensure_folder(session, folder, version)
+    print('Destination:', folder['webUrl'], flush=True)
+    for kind, source in [('resume', resume), ('cover_letter', cover_letter)]:
+        filename = outgoing_filename(kind, source.suffix.lower())
         with source.open('rb') as stream:
-            graph(session, 'PUT', path, data=stream, headers={'Content-Type': 'application/octet-stream'},
-                  params={'@microsoft.graph.conflictBehavior': 'fail'})
+            upload_document(session, folder, filename, stream)
         print('Uploaded:', filename, flush=True)

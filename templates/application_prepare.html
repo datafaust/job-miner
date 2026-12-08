@@ -1,0 +1,47 @@
+{% extends "job_base.html" %}
+{% block title %}Prepare application{% endblock %}
+{% block content %}
+<div class="narrow-page">
+  <a href="{{ url_for('job_detail', job_id=job.job_key) }}">← Back to posting</a>
+  <h1 class="h3 mt-3">Prepare Greenhouse application</h1>
+  <p>{{ job.company or '' }} · {{ job.title }}</p>
+  <p>A separate browser opens on the computer running Job Miner. It fills supported fields and stays open for your review. You finish unanswered questions and click Submit yourself.</p>
+  <p class="alert alert-info">Filling fields and uploading documents may send your information to the employer before you submit. Login, CAPTCHA, declarations, and demographic questions need your attention. Only one application browser can run at a time.</p>
+  {% if error %}<p class="alert alert-warning">{{ error }}</p>{% endif %}
+  {% if documents | selectattr('kind', 'equalto', 'resume') | list %}
+  <form method="post" action="{{ url_for('application_start', job_id=job.job_key) }}">
+    <input type="hidden" name="token" value="{{ token }}">
+    <label class="form-label" for="application-target">Greenhouse application URL</label>
+    <input class="form-control mb-2" id="application-target" name="target" type="url" value="{{ target }}" required>
+    {% if not target %}<p class="small">This posting has no supported hosted URL. Paste the matching job's Greenhouse URL, such as https://job-boards.greenhouse.io/company/jobs/12345. Custom company career pages are not supported yet.</p>{% endif %}
+    <label class="form-label" for="application-resume">Resume</label>
+    <select class="form-select mb-3" id="application-resume" name="resume" required>
+      {% for item in documents %}{% if item.kind == 'resume' %}<option value="{{ loop.index0 }}">{{ 'Edited final · ' if item.source == 'uploaded' else '' }}{{ item.created_at }} · {{ item.outgoing_name }}</option>{% endif %}{% endfor %}
+    </select>
+    <label class="form-label" for="application-cover">Cover letter (optional)</label>
+    <select class="form-select mb-3" id="application-cover" name="cover_letter">
+      <option value="">Do not attach a cover letter</option>
+      {% for item in documents %}{% if item.kind == 'cover_letter' %}<option value="{{ loop.index0 }}">{{ 'Edited final · ' if item.source == 'uploaded' else '' }}{{ item.created_at }} · {{ item.outgoing_name }}</option>{% endif %}{% endfor %}
+    </select>
+    <details class="mb-3"><summary>Review available documents</summary>
+      {% for item in documents %}<p class="small text-break"><a href="{{ document_download_url(job.job_key, item) }}">{{ 'Edited final · ' if item.source == 'uploaded' else '' }}{{ item.created_at }} · {{ item.outgoing_name }}</a></p>{% endfor %}
+    </details>
+    <h2 class="h5">Your application details</h2>
+    <div class="row">
+    {% for key, label in fields.items() %}
+      <div class="col-md-6 mb-3"><label class="form-label" for="profile-{{ key }}">{{ label }}</label>
+      <input class="form-control" id="profile-{{ key }}" name="{{ key }}" value="{{ profile[key] }}" maxlength="1000" {% if key in ('first_name', 'last_name', 'email') %}required{% endif %} {% if key == 'email' %}type="email"{% endif %}></div>
+    {% endfor %}
+    </div>
+    <details class="mb-3"><summary>Approved answers to repeated questions</summary>
+      <p class="small mt-2">Optional JSON mapping of exact question wording to your approved answer. Example: {"Will you require sponsorship?": "No"}. Only text, native selects, and supported dropdowns are filled. Demographics, consent, declarations, checkboxes, and radio groups stay manual.</p>
+      <label class="form-label" for="application-answers">Saved answers</label>
+      <textarea class="form-control font-monospace" rows="6" id="application-answers" name="answers">{{ answers }}</textarea>
+    </details>
+    <p><label><input type="checkbox" name="remember" value="yes"> Remember these details and approved answers on this computer.</label></p>
+    <p><label><input type="checkbox" name="reviewed" value="yes" required> I reviewed the selected documents, my details, and the destination. Start filling this application and uploading the selected documents.</label></p>
+    <button class="btn btn-primary" type="submit">Open browser and prepare application</button>
+  </form>
+  {% else %}<p>Render a tailored resume for this job or <a href="{{ url_for('application_documents', job_id=job.job_key) }}">upload an edited final resume</a> before preparing an application.</p>{% endif %}
+</div>
+{% endblock %}

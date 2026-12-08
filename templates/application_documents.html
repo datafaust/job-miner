@@ -1,0 +1,28 @@
+{% extends "job_base.html" %}
+{% block title %}Application documents{% endblock %}
+{% block content %}<div class="narrow-page">
+<a href="{{ url_for('job_detail', job_id=job.job_key) }}">← Back to posting</a>
+<h1 class="h3 mt-3">Application documents</h1>
+<p>{{ job.company or '' }} · {{ job.title }}</p>
+{% if uploaded %}<p class="alert alert-success">Edited final document saved. It is now available for downloads, OneDrive, and application preparation.</p>{% endif %}
+<p>Downloads and application attachments use your name. Versions are preserved separately. Edited final documents appear first when preparing an application.</p>
+{% for item in documents %}
+<div class="card card-body mb-3">
+<strong>{{ 'Resume' if item.kind == 'resume' else 'Cover letter' }} · {{ 'Edited final' if item.source == 'uploaded' else 'Generated' }}</strong>
+<span class="small">{{ item.created_at }} · {{ item.filename }}</span>
+<a href="{{ document_download_url(job.job_key, item) }}">Download {{ item.outgoing_name }}</a>
+</div>
+{% else %}<p>No documents yet. Generate a tailored resume or upload an edited final below.</p>{% endfor %}
+<h2 class="h5 mt-4">Use an edited final document</h2>
+<p>Upload the file you finished editing in Word or OneDrive. It becomes a new version for this job. It does not change the accomplishment inventory or regenerate a matching cover letter.</p>
+<form method="post" enctype="multipart/form-data">
+<input type="hidden" name="token" value="{{ token }}">
+<label for="final-kind" class="form-label">Document</label>
+<select id="final-kind" name="kind" class="form-select mb-3"><option value="resume">Resume</option><option value="cover_letter">Cover letter</option></select>
+<label for="final-document" class="form-label">Edited DOCX or PDF (up to 10 MB)</label>
+<input type="file" id="final-document" name="document" class="form-control mb-3" accept=".docx,.pdf" required>
+<p><label><input type="checkbox" name="reviewed" value="yes" required> I reviewed this final document and confirmed it belongs to this job.</label></p>
+<button class="btn btn-primary" type="submit">Save edited final</button>
+</form>
+<div class="d-flex gap-3 mt-4"><a href="{{ url_for('application_prepare', job_id=job.job_key) }}">Prepare application</a><a href="{{ url_for('onedrive_confirm', job_id=job.job_key) }}">Save to OneDrive</a></div>
+</div>{% endblock %}

@@ -28,7 +28,9 @@ After reviewing the resume and its matching cover letter:
 ```
 
 The command creates or reuses `resumes_2026/Acme - Senior Product Manager`, uploads
-both documents with a shared timestamp/version suffix, and prints the folder link.
+both documents in a new timestamp/version subfolder, and prints that folder's link.
+Filenames use `fausto-lopez-resume` and `fausto-lopez-cover-letter`, with the original
+DOCX or PDF extension. `APPLICATION_FILENAME_PREFIX` in `.env` overrides the prefix.
 It accepts existing DOCX or PDF files; it does not generate or convert documents.
 Invalid folder-name characters are replaced with hyphens and long names shortened.
 Use identical company/position names to reuse a folder. Repeated runs preserve prior
@@ -38,20 +40,23 @@ the folder and the command exits with an error.
 ## Manual save in the job browser
 
 Click **Save to OneDrive** on the posting, rendered resume status, or cover letter
-review page. The save page shows the destination and lets you select the latest
-rendered resume, any ready cover letter, or both. Review the selected documents,
+review page, or open it from the posting's document page. The save page lets you
+select one generated or edited final resume, one cover letter, or both. Review the selected documents,
 check the review box, and click **Save selected to OneDrive**. Opening the page
 never uploads anything. Generation and downloads do not trigger uploads.
 
 Folders use the saved job's company and title, falling back to explicit metadata
 in document inputs and structured posting files. Missing company/title information
 uses the available text plus a stable job identifier. Invalid filename characters
-are replaced with hyphens. Complete identical company/title combinations share a
-folder. The existing `resumes_2026` master folder must already exist.
+are replaced with hyphens. A short job reference distinguishes different postings
+with the same company/title. The existing `resumes_2026` master folder must already exist.
 
-The web save preserves the resume's existing unique filename. Cover letters get
-their request UUID and a content-version suffix. Regenerated documents remain
-separate files. A signed confirmation pins the versions shown; changed versions
+The web save uses clean applicant filenames inside a selection-specific version
+folder, matching the local application package used for browser attachments.
+Generated originals remain unchanged. Import edits from Word or OneDrive through
+the posting's **Documents · download or upload edited finals** link before selecting
+them for export or applications; cloud edits are not automatically synchronized.
+A signed confirmation pins the versions shown; changed versions
 require a fresh confirmation. Local receipts in `generated_onedrive_exports/`
 skip successful saves on repeated clicks or partial-failure retries. Existing
 remote filenames are never overwritten. If a save succeeds remotely but the
