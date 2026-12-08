@@ -13,7 +13,7 @@ NUMBER = r'\d+(?:,\d{3})*(?:\.\d+)?[kK]?'
 RANGE = re.compile(
     rf'(?<![\w,]){MONEY}\s*{NUMBER}\s*(?:-|–|—|to)\s*(?:{MONEY}\s*)?{NUMBER}(?![\w,])', re.I)
 SINGLE = re.compile(rf'{MONEY}\s*{NUMBER}\s*(?:(?:/|per\s+)(?:hour|hr|year|yr|month|week)|annually|hourly)\b', re.I)
-PAY = re.compile(r'\b(?:salary|salaries|compensation|base pay|pay range|pay rate|annual pay|hourly pay|hourly range|retainer|wage)\b', re.I)
+PAY = re.compile(r'\b(?:salary|salaries|compensation|base pay|pay ranges?|pay rate|annual pay|hourly pay|hourly range|retainer|wage)\b', re.I)
 NON_PAY = re.compile(r'\b(?:bonus|equity|stock|stipend|budget|reimbursement|allowance|revenue|funding|insurance|401k|401\(k\))\b', re.I)
 
 
@@ -66,7 +66,9 @@ def extract_salary(text):
                for amount in amounts):
             previous = chunk
             continue
-        heading = previous if len(previous) < 100 and PAY.search(previous) and not RANGE.search(previous) and not SINGLE.search(previous) else ''
+        heading = previous if (len(previous) < 100 and PAY.search(previous)
+            and not RANGE.search(previous) and not SINGLE.search(previous)
+            and not chunk.startswith(previous)) else ''
         context = (heading + ' ' + chunk).strip()
         accepted = False
         for match in matches:

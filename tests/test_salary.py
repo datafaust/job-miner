@@ -8,6 +8,8 @@ from pathlib import Path
 from unittest.mock import patch
 from job_tools import job_history, prospects, manual_jobs, salary
 
+TWILIO_COMPENSATION = (Path(__file__).parent / 'fixtures/twilio_compensation.txt').read_text()
+
 
 class SalaryTests(unittest.TestCase):
     def test_ranges_periods_and_regions(self):
@@ -44,6 +46,47 @@ class SalaryTests(unittest.TestCase):
                      'Fertility HRA (up to $10,000 per year)', '$10/week for Coffee with a Colleague',
                      'Annual Base Salary $1—$2 USD', 'Base pay: $163,944K - $215,176 per year'):
             self.assertIsNone(salary.extract_salary(text), text)
+
+    def test_twilio_plural_pay_ranges_preserve_regional_evidence_and_prefer_nyc(self):
+        result = salary.extract_salary(TWILIO_COMPENSATION)
+        self.assertIsNotNone(result)
+        self.assertEqual(len(result['evidence']), 3)
+        for excerpt, amount in zip(result['evidence'], ('$175,120.00', '$185,440.00', '$206,000.00')):
+            self.assertTrue(excerpt.startswith('The estimated pay ranges for this role are as follows: Based in'))
+            self.assertIn(amount, excerpt)
+        self.assertIn('outside of the New York City area', result['salary_range'])
+        self.assertIn('within the New York City area', result['salary_range'])
+        self.assertEqual(salary.format_salary(result['salary_range']), '$206,000–$257,500')
+        for text in ('Pay ranges:\nEquipment stipend:\n$1,000-$2,000',
+                     'Estimated pay ranges:\nWe also provide these benefits.\nUS employees:\n$1,000-$2,000',
+                     'Pay ranges include a bonus of $10,000-$20,000.'):
+            with self.subTest(text=text):
+                self.assertIsNone(salary.extract_salary(text))
+
+    def test_twilio_greenhouse_ingestion_and_missing_salary_backfill(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'
+        ):
+            path = Path(directory) / 'JOB_greenhouse_twilio_7993959.json'
+            url = 'https://job-boards.greenhouse.io/twilio/jobs/7993959'
+            path.write_text(json.dumps(dict(title='Senior / Staff Applied Research Software Engineer',
+                company_name='Twilio', absolute_url=url, location={'name': 'Remote - US'},
+                content='<p>' + TWILIO_COMPENSATION.replace('\n', '</p><p>') + '</p>')))
+            job_history.record_processed(url, str(path))
+            facts = prospects.extract_and_save(url, str(path))
+            expected = salary.extract_salary(TWILIO_COMPENSATION)['salary_range']
+            self.assertEqual(facts['salary_range'], expected)
+            with job_history._database() as connection:
+                connection.execute("UPDATE prospective_jobs SET salary_range = NULL, company = 'Corrected Co'")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(salary.backfill()['found'], 1)
+                with job_history._database() as connection:
+                    self.assertIsNone(connection.execute('SELECT salary_range FROM prospective_jobs').fetchone()[0])
+                self.assertEqual(salary.backfill(apply=True)['updated'], 1)
+                self.assertEqual(salary.backfill(apply=True)['scanned'], 0)
+            with job_history._database() as connection:
+                self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
+                                 (expected, 'Corrected Co'))
 
     def test_backfill_preview_apply_idempotence_and_pipeline(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'):
