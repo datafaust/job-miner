@@ -24,9 +24,53 @@ AFFIRM_COMPENSATION = (
     'USA base pay range (CA, WA, NY, NJ, CT) per year:\u00a0165,000\u00a0-\u00a0225,000 USD\n'
     'USA base pay range (all other U.S. states) per year:\u00a0146,000\u00a0-\u00a0206,000 USD'
 )
+PINTEREST_COMPENSATION = (Path(__file__).parent / 'fixtures/pinterest_compensation.txt').read_text()
+PINTEREST_EVIDENCE = (
+    'In an effort to provide greater transparency, we are sharing the base salary range for this position. '
+    'US based applicants only $155,584—$320,320 USD'
+)
 
 
 class SalaryTests(unittest.TestCase):
+    def test_pinterest_salary_disclosure_and_applicant_band(self):
+        result = salary.extract_salary(PINTEREST_COMPENSATION)
+        self.assertEqual(result['evidence'], [PINTEREST_EVIDENCE])
+        self.assertEqual(salary.format_salary(result['salary_range']), '$155,584–$320,320 USD')
+        # Do not turn intervening equity/benefit prose into compensation labels.
+        for bridge in ('Equipment stipend:', 'Equity:', 'We also provide these benefits.',
+                       'Unrelated company news.', 'Equipment stipend: $1,000-$2,000.'):
+            text = f'We are sharing the base salary range for this position.\n{bridge}\nUS based applicants only\n$155,584—$320,320 USD'
+            with self.subTest(bridge=bridge):
+                self.assertIsNone(salary.extract_salary(text))
+        for text in ('US based applicants only\n$155,584—$320,320 USD',
+                     PINTEREST_COMPENSATION.replace('$155,584—$320,320 USD', '155584—320320'),
+                     PINTEREST_COMPENSATION.replace('$155,584—$320,320 USD', '$1—$2 USD'),
+                     PINTEREST_COMPENSATION.replace('US based applicants only', 'Equipment stipend:')):
+            self.assertIsNone(salary.extract_salary(text))
+
+    def test_pinterest_wwr_ingestion_and_blank_salary_backfill(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'
+        ):
+            path = Path(directory) / 'JOB_wwr_pinterest.json'
+            url = 'https://weworkremotely.com/remote-jobs/pinterest-sr-software-engineer-epd-ads'
+            path.write_text(json.dumps(dict(_job_miner_source='wwr', title='Sr Software Engineer, EPD Ads',
+                company_name='Pinterest', url=url, candidate_required_location='Anywhere in the World',
+                description='<p>' + PINTEREST_COMPENSATION.replace('\n', '</p><p>') + '</p>')))
+            job_history.record_processed(url, str(path))
+            self.assertEqual(prospects.extract_and_save(url, str(path))['salary_range'], PINTEREST_EVIDENCE)
+            with job_history._database() as connection:
+                connection.execute("UPDATE prospective_jobs SET salary_range = NULL, company = 'Corrected Co'")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(salary.backfill()['found'], 1)
+                with job_history._database() as connection:
+                    self.assertIsNone(connection.execute('SELECT salary_range FROM prospective_jobs').fetchone()[0])
+                self.assertEqual(salary.backfill(apply=True)['updated'], 1)
+                self.assertEqual(salary.backfill(apply=True)['scanned'], 0)
+            with job_history._database() as connection:
+                self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
+                                 (PINTEREST_EVIDENCE, 'Corrected Co'))
+
     def test_twilio_annotated_tier_ranges(self):
         text = (Path(__file__).parent / 'fixtures/twilio_analytics_compensation.txt').read_text()
         result = salary.extract_salary(text)

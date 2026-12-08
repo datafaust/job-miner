@@ -39,6 +39,38 @@ RANGE = re.compile(_range_pattern(NUMBER), re.I)
 SINGLE = re.compile(rf'{MONEY}\s*{NUMBER}\s*(?:(?:/|per\s+)(?:hour|hr|year|yr|month|week)|annually|hourly)\b', re.I)
 PAY = re.compile(r'\b(?:salary|salaries|compensation|base pay|pay ranges?|pay rate|annual pay|hourly pay|hourly range|retainer|wage)\b', re.I)
 NON_PAY = re.compile(r'\b(?:bonus|equity|stock|stipend|budget|reimbursement|allowance|revenue|funding|insurance|401k|401\(k\))\b', re.I)
+APPLICANT_PAY_LABEL = re.compile(r'(?:US|U\.S\.|United States)[ -]+based applicants only\s*:?', re.I)
+
+
+def _join_applicant_pay_blocks(chunks):
+    """Connect a standalone applicant pay band to a nearby salary disclosure.
+
+    Pinterest places equity eligibility, salary factors and a benefits link
+    between its disclosure and US applicant band. Allow only those bridges,
+    with a bounded lookback; never carry context across arbitrary prose.
+    """
+    chunks = list(chunks)
+    for index, chunk in enumerate(chunks[:-1]):
+        if not APPLICANT_PAY_LABEL.fullmatch(chunk.strip()):
+            continue
+        amount = chunks[index + 1].strip()
+        # Require the next line to contain just a currency-qualified pay band.
+        match = RANGE.match(amount)
+        if not match or not re.fullmatch(rf'(?:\s*{CURRENCY_CODE})?\.?', amount[match.end():], re.I):
+            continue
+        for prior in reversed(chunks[max(0, index - 6):index]):
+            prior = prior.strip()
+            if len(prior) > 400 or RANGE.search(prior) or SINGLE.search(prior):
+                break
+            if re.search(r'\b(?:base salary|salary range|base pay range)\b', prior, re.I) and not NON_PAY.search(prior):
+                chunks[index + 1] = ' '.join((prior, chunk.strip(), amount))
+                break
+            salary_factors = PAY.search(prior) and not NON_PAY.search(prior)
+            equity_eligibility = re.fullmatch(r'Th(?:e|is) (?:position|role) is (?:also )?eligible for equity\.', prior, re.I)
+            benefits_link = re.fullmatch(r'Information regarding .{0,300}\bbenefits\b.{0,100}can be found here\.', prior, re.I)
+            if not (salary_factors or equity_eligibility or benefits_link):
+                break
+    return chunks
 
 
 def extract_salary(text):
@@ -50,6 +82,7 @@ def extract_salary(text):
     # Normalize whitespace only; retain wording, currency and regional labels.
     text = re.sub(r'[^\S\n]+', ' ', text)
     chunks = re.split(r'\n+|(?<=[.!?])\s+(?=[A-Z])', text)
+    chunks = _join_applicant_pay_blocks(chunks)
     # A compensation heading may introduce several location/range pairs.
     # Carry it only through short labels and amount lines, never across prose
     # or a benefits heading.
