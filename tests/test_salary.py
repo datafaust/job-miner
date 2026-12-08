@@ -16,6 +16,8 @@ CLOVER_COMPENSATION = (
     'to show you read the job post completely (#TEST_POSTING_TAG). '
     'This is a beta feature to avoid spam applicants.'
 )
+DOORDASH_PAY_LABEL = 'The national base pay range for this position within the United States, including Illinois and Colorado.'
+DOORDASH_COMPENSATION = DOORDASH_PAY_LABEL + '\n$93,800—$138,000 USD'
 
 
 class SalaryTests(unittest.TestCase):
@@ -134,6 +136,45 @@ class SalaryTests(unittest.TestCase):
             with job_history._database() as connection:
                 self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
                                  (expected, 'Clover Health'))
+
+    def test_long_period_terminated_pay_label_and_benefits_boundaries(self):
+        text = ('Compensation\nActual compensation is based on skills and location.\n'
+                'Benefits include insurance and a 401(k) plan.\n' + DOORDASH_COMPENSATION + '\nAbout DoorDash')
+        result = salary.extract_salary(text)
+        self.assertEqual(result['evidence'], [DOORDASH_COMPENSATION.replace('\n', ' ')])
+        self.assertIn('$93,800–$138,000 USD', salary.format_salary(result['salary_range']))
+        # A period heading should also carry through multiple regional amount lines.
+        result = salary.extract_salary(DOORDASH_PAY_LABEL + '\nUS employees:\n$93,800—$138,000 USD\nCanada:\n$90,000—$120,000 CAD')
+        self.assertEqual(len(result['evidence']), 2)
+        self.assertTrue(all(excerpt.startswith(DOORDASH_PAY_LABEL) for excerpt in result['evidence']))
+        for text in (
+            'Base salary is competitive; equipment allowance:\n$1,000-$2,000',
+            DOORDASH_PAY_LABEL + '\nEquipment stipend:\n$1,000-$2,000',
+            DOORDASH_PAY_LABEL + '\nWe also offer a benefits package.\n$1,000-$2,000',
+        ):
+            with self.subTest(text=text):
+                self.assertIsNone(salary.extract_salary(text))
+
+    def test_doordash_missing_salary_backfill_preserves_other_facts(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'
+        ):
+            path = Path(directory) / 'JOB_greenhouse_doordashusa_8330681.json'
+            url = 'https://job-boards.greenhouse.io/doordashusa/jobs/8330681'
+            path.write_text(json.dumps(dict(title='Senior Associate, Operational Intelligence, Labs',
+                company_name='DoorDash USA', absolute_url=url, location={'name': 'United States - Remote'},
+                content='<p>' + DOORDASH_COMPENSATION.replace('\n', '</p><p>') + '</p>')))
+            job_history.record_processed(url, str(path))
+            prospects.extract_and_save(url, str(path))
+            with job_history._database() as connection:
+                connection.execute("UPDATE prospective_jobs SET salary_range = NULL, company = 'Corrected Co'")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(salary.backfill()['found'], 1)
+                self.assertEqual(salary.backfill(apply=True)['updated'], 1)
+                self.assertEqual(salary.backfill(apply=True)['scanned'], 0)
+            with job_history._database() as connection:
+                self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
+                                 (DOORDASH_COMPENSATION.replace('\n', ' '), 'Corrected Co'))
 
     def test_backfill_preview_apply_idempotence_and_pipeline(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'):

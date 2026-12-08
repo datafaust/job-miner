@@ -40,7 +40,7 @@ def extract_salary(text):
     for chunk in chunks:
         chunk = chunk.strip()
         has_amount = RANGE.search(chunk) or SINGLE.search(chunk)
-        if PAY.search(chunk) and not has_amount and len(chunk) < 150 and chunk.endswith(':') and not NON_PAY.search(chunk):
+        if PAY.search(chunk) and not has_amount and len(chunk) < 150 and chunk.endswith((':', '.')) and not NON_PAY.search(chunk):
             heading, label, remaining = chunk, '', 8
         elif heading and remaining and has_amount:
             expanded.append(' '.join(part for part in (heading, label, chunk) if part))
@@ -70,7 +70,7 @@ def extract_salary(text):
                for amount in amounts):
             previous = chunk
             continue
-        heading = previous if (len(previous) < 100 and PAY.search(previous)
+        heading = previous if (len(previous) < 150 and PAY.search(previous) and not NON_PAY.search(previous)
             and not RANGE.search(previous) and not SINGLE.search(previous)
             and not chunk.startswith(previous)) else ''
         context = (heading + ' ' + chunk).strip()
