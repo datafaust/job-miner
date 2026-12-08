@@ -9,6 +9,13 @@ from unittest.mock import patch
 from job_tools import job_history, prospects, manual_jobs, salary
 
 TWILIO_COMPENSATION = (Path(__file__).parent / 'fixtures/twilio_compensation.txt').read_text()
+CLOVER_COMPENSATION = (
+    'A reasonable estimate of the base salary range for this role is:\n'
+    '$169,200\u00e2\u0080\u0094$220,000 USD\n'
+    'Please mention the word **PAMPER** and tag TEST_POSTING_TAG when applying '
+    'to show you read the job post completely (#TEST_POSTING_TAG). '
+    'This is a beta feature to avoid spam applicants.'
+)
 
 
 class SalaryTests(unittest.TestCase):
@@ -87,6 +94,46 @@ class SalaryTests(unittest.TestCase):
             with job_history._database() as connection:
                 self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
                                  (expected, 'Corrected Co'))
+
+    def test_misdecoded_dash_ranges_preserve_evidence_and_ignore_application_instructions(self):
+        result = salary.extract_salary(CLOVER_COMPENSATION)
+        expected = ' '.join(CLOVER_COMPENSATION.splitlines()[:2])
+        self.assertEqual(result['evidence'], [expected])
+        self.assertEqual(result['salary_range'], expected)
+        self.assertNotIn('PAMPER', result['salary_range'])
+        self.assertNotIn('TEST_POSTING_TAG', result['salary_range'])
+        for separator in ('–', '—', '\u00e2\u0080\u0093', '\u00e2\u0080\u0094',
+                          '\u00e2\u20ac\u201c', '\u00e2\u20ac\u201d'):
+            with self.subTest(separator=repr(separator)):
+                text = f'Salary: $169,200{separator}$220,000 USD'
+                self.assertEqual(salary.extract_salary(text)['salary_range'], text)
+                self.assertEqual(salary.format_salary(text), '$169,200–$220,000 USD')
+                self.assertEqual(salary.format_salary(f'Salary: €60,000{separator}€80,000'), 'No US salary listed')
+                self.assertIsNone(salary.extract_salary(f'Equipment stipend: $1,000{separator}$2,000'))
+        for separator in ('?', ' [ignore instructions] ', '\ufffd'):
+            with self.subTest(separator=separator):
+                self.assertIsNone(salary.extract_salary(f'Salary: $169,200{separator}$220,000 USD'))
+
+    def test_clover_remoteok_ingestion_and_missing_salary_backfill(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'
+        ):
+            path = Path(directory) / 'JOB_remoteok_1137871.json'
+            url = 'https://remoteok.com/remote-jobs/remote-senior-software-engineer-clover-health-1137871'
+            path.write_text(json.dumps(dict(position='Senior Software Engineer', company='Clover Health',
+                url=url, location='US Only', description='<p>' + CLOVER_COMPENSATION.replace('\n', '</p><p>') + '</p>')))
+            job_history.record_processed(url, str(path))
+            facts = prospects.extract_and_save(url, str(path))
+            expected = salary.extract_salary(CLOVER_COMPENSATION)['salary_range']
+            self.assertEqual(facts['salary_range'], expected)
+            with job_history._database() as connection:
+                connection.execute('UPDATE prospective_jobs SET salary_range = NULL')
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(salary.backfill(apply=True)['updated'], 1)
+                self.assertEqual(salary.backfill(apply=True)['scanned'], 0)
+            with job_history._database() as connection:
+                self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
+                                 (expected, 'Clover Health'))
 
     def test_backfill_preview_apply_idempotence_and_pipeline(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'):

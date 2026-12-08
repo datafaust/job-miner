@@ -10,8 +10,12 @@ from job_tools import job_history
 
 MONEY = r'(?:USD|CAD|AUD|GBP|EUR|US\$|CA\$|A\$|[$£€])'
 NUMBER = r'\d+(?:,\d{3})*(?:\.\d+)?[kK]?'
+# UTF-8 en/em dashes sometimes arrive decoded as Latin-1 or Windows-1252.
+# Match those exact sequences only between amounts; retain original evidence.
+MISDECODED_DASH = r'\u00e2(?:\u0080[\u0093\u0094]|\u20ac[\u201c\u201d])'
+RANGE_SEPARATOR = rf'(?:-|–|—|to|{MISDECODED_DASH})'
 RANGE = re.compile(
-    rf'(?<![\w,]){MONEY}\s*{NUMBER}\s*(?:-|–|—|to)\s*(?:{MONEY}\s*)?{NUMBER}(?![\w,])', re.I)
+    rf'(?<![\w,]){MONEY}\s*{NUMBER}\s*{RANGE_SEPARATOR}\s*(?:{MONEY}\s*)?{NUMBER}(?![\w,])', re.I)
 SINGLE = re.compile(rf'{MONEY}\s*{NUMBER}\s*(?:(?:/|per\s+)(?:hour|hr|year|yr|month|week)|annually|hourly)\b', re.I)
 PAY = re.compile(r'\b(?:salary|salaries|compensation|base pay|pay ranges?|pay rate|annual pay|hourly pay|hourly range|retainer|wage)\b', re.I)
 NON_PAY = re.compile(r'\b(?:bonus|equity|stock|stipend|budget|reimbursement|allowance|revenue|funding|insurance|401k|401\(k\))\b', re.I)
@@ -129,7 +133,7 @@ def main():
 _DISPLAY_AMOUNT = rf'(?:{MONEY}\s*)?{NUMBER}'
 _PERIOD = r'(?:\s*(?:/\s*|per\s+)(?:year|yr|hour|hr|month|week)|\s+(?:annually|hourly))'
 _DISPLAY_RANGE = re.compile(
-    rf'(?<![\w,]){MONEY}\s*{NUMBER}(?:{_PERIOD})?\s*(?:-|–|—|to)\s*{_DISPLAY_AMOUNT}(?:{_PERIOD})?', re.I)
+    rf'(?<![\w,]){MONEY}\s*{NUMBER}(?:{_PERIOD})?\s*{RANGE_SEPARATOR}\s*{_DISPLAY_AMOUNT}(?:{_PERIOD})?', re.I)
 _NY = re.compile(r'\b(?:New York(?: City)?|NYC|NY)\b', re.I)
 _US = re.compile(r'\b(?:US|USA|United States|U\.S\.|US-wide)\b', re.I)
 _FOREIGN = re.compile(r'\b(?:Canada|Canadian|CAD|EUR|GBP|AUD|UK|United Kingdom|Europe|Germany|France|Australia|India)\b|[£€]', re.I)
@@ -144,6 +148,9 @@ def format_salary(value):
     """
     if not value or not value.strip():
         return '—'
+    # Repair display punctuation before currency detection: a misdecoded dash
+    # can contain a euro sign even when the salary is explicitly in USD.
+    value = re.sub(MISDECODED_DASH, '–', value)
     candidates = []
     for part in re.split(r'\s*\|\s*|\n+|;\s*', value):
         matches = list(_DISPLAY_RANGE.finditer(part))
