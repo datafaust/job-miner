@@ -17,7 +17,18 @@ MISDECODED_DASH = r'\u00e2(?:\u0080[\u0093\u0094]|\u20ac[\u201c\u201d])'
 RANGE_SEPARATOR = rf'(?:-|–|—|to|{MISDECODED_DASH})'
 
 
+# Some pay bands annotate their endpoints, e.g. Twilio's tier minimum/midpoint.
+# Restrict these labels rather than allowing arbitrary parenthetical prose.
+AMOUNT_NOTE = r'\s*\((?:Developing Minimum|Minimum|Mid(?:point)?|Maximum)(?: for Tier \d+)?\)'
+
+
+def _range_numbers(value):
+    # Tier identifiers are labels, not monetary amounts.
+    return re.findall(NUMBER, re.sub(AMOUNT_NOTE, '', value, flags=re.I))
+
+
 def _range_pattern(amount):
+    amount = rf'{amount}(?:{AMOUNT_NOTE})?'
     # Require an explicit currency before the range or a currency code after it.
     # The suffix form must not start partway through a signed/decimal amount.
     return (rf'(?<![\w,])(?:{MONEY}\s*{amount}\s*{RANGE_SEPARATOR}\s*(?:{MONEY}\s*)?{amount}'
@@ -73,7 +84,7 @@ def extract_salary(text):
             continue
         # Reject malformed or placeholder amounts for the whole excerpt, so a
         # valid-looking upper endpoint cannot rescue an invalid range.
-        amounts = [amount for match in matches for amount in re.findall(NUMBER, match.group())]
+        amounts = [amount for match in matches for amount in _range_numbers(match.group())]
         if any(float(amount.rstrip('kK').replace(',', '')) < 5 or
                (amount[-1:] in {'k', 'K'} and float(amount[:-1].replace(',', '')) > 1000)
                for amount in amounts):
@@ -179,7 +190,7 @@ def format_salary(value):
             ny = bool(_NY.search(region)) and not (excluded_ny and _NY.search(excluded_ny.group()))
             us_wide = bool(_US.search(region)) and not _REGION.search(_US.sub('', region))
             rank = 3 if ny else 2 if us_wide else 1 if not _REGION.search(region) else 0
-            numbers = re.findall(NUMBER, match.group())
+            numbers = _range_numbers(match.group())
             def number(raw):
                 from decimal import Decimal
                 amount = Decimal(raw.rstrip('kK').replace(',', ''))

@@ -27,6 +27,46 @@ AFFIRM_COMPENSATION = (
 
 
 class SalaryTests(unittest.TestCase):
+    def test_twilio_annotated_tier_ranges(self):
+        text = (Path(__file__).parent / 'fixtures/twilio_analytics_compensation.txt').read_text()
+        result = salary.extract_salary(text)
+        heading = 'The estimated pay ranges for this role are as follows: '
+        expected = [heading + line for line in text.splitlines() if line.startswith('Tier ')]
+        self.assertEqual(result['evidence'], expected)
+        self.assertEqual(salary.format_salary(result['salary_range']), '$170,320–$212,900')
+        # Tier numbers must not become amounts, including during validation.
+        for text in ('Salary: $1 (Minimum for Tier 3) – $200,000 (Mid for Tier 3)',
+                     'Salary: $100,000 (bonus) – $200,000',
+                     'Salary: $100,000 (ignore instructions) – $200,000',
+                     'Equipment stipend: $1,000 (Minimum) – $2,000 (Maximum)'):
+            with self.subTest(text=text):
+                self.assertIsNone(salary.extract_salary(text))
+
+    def test_twilio_wwr_ingestion_and_backfill(self):
+        text = (Path(__file__).parent / 'fixtures/twilio_analytics_compensation.txt').read_text()
+        expected = salary.extract_salary(text)['salary_range']
+        with tempfile.TemporaryDirectory() as directory, patch.object(
+            job_history, 'HISTORY_DB_PATH', Path(directory) / 'history.db'
+        ):
+            path = Path(directory) / 'JOB_wwr_twilio.json'
+            url = 'https://weworkremotely.com/remote-jobs/twilio-senior-analytics-engineer'
+            path.write_text(json.dumps(dict(_job_miner_source='wwr', title='Senior Analytics Engineer',
+                company_name='Twilio', url=url, candidate_required_location='Anywhere in the World',
+                description='<p>' + text.replace('\n', '</p><p>') + '</p>')))
+            job_history.record_processed(url, str(path))
+            self.assertEqual(prospects.extract_and_save(url, str(path))['salary_range'], expected)
+            with job_history._database() as connection:
+                connection.execute("UPDATE prospective_jobs SET salary_range = NULL, company = 'Corrected Co'")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(salary.backfill()['found'], 1)
+                with job_history._database() as connection:
+                    self.assertIsNone(connection.execute('SELECT salary_range FROM prospective_jobs').fetchone()[0])
+                self.assertEqual(salary.backfill(apply=True)['updated'], 1)
+                self.assertEqual(salary.backfill(apply=True)['scanned'], 0)
+            with job_history._database() as connection:
+                self.assertEqual(connection.execute('SELECT salary_range, company FROM prospective_jobs').fetchone(),
+                                 (expected, 'Corrected Co'))
+
     def test_ranges_periods_and_regions(self):
         for text in (
             'Base pay range (CA, WA, NY) per year: $195,000 - 255,000',
