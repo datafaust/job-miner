@@ -95,6 +95,9 @@
     <section class="card border-0 shadow-sm mb-4" aria-labelledby="application-heading">
       <div class="card-body p-4">
         <h2 class="h5 mb-2" id="application-heading">Application status</h2>
+        <p><a href="{{ url_for('application_documents', job_id=job.job_key) }}">Documents · download or upload edited finals</a></p>
+        <p><a class="btn btn-outline-primary" href="{{ url_for('application_prepare', job_id=job.job_key) }}">Prepare application</a> <span class="small text-secondary">Greenhouse</span></p>
+        {% for attempt in application_attempts %}<p class="small"><a href="{{ url_for('application_session', task_id=attempt.task_id) }}">Application browser: {{ attempt.state | replace('_', ' ') }}</a> · {{ attempt.created_at }}</p>{% endfor %}
         {% if job.applied_on %}
         <p><span class="badge text-bg-success">Applied</span> <time datetime="{{ job.applied_on }}">{{ job.applied_on }}</time></p>
         {% else %}
@@ -220,7 +223,7 @@
           <dt>Source</dt><dd>{{ job.source }}</dd>
           <dt>Location</dt><dd>{{ job.location or '—' }}</dd>
           <dt>Work arrangement</dt><dd>{{ job.remote_status | replace('_', ' ') | title }}</dd>
-          <dt>Salary</dt><dd>{{ job.salary_range | salary_display }}</dd>
+          <dt>Salary</dt><dd>{{ job.salary_range | salary_display(job.company) }}</dd>
           <dt>Posted</dt><dd>{{ job.posted_at or job.posted_text or '—' }}</dd>
           <dt>Saved (UTC)</dt><dd>{{ job.processed_at }}</dd>
           <dt>Job ID</dt><dd class="text-break small">{{ job.job_key }}</dd>

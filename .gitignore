@@ -54,3 +54,8 @@ docs/*.pdf
 # Personal OneDrive authentication cache.
 /.onedrive_token.*
 /generated_onedrive_exports/
+/generated_application_requests/
+/generated_application_packages/
+/generated_final_documents/
+/.application_browser/
+/applicant_profile.json*

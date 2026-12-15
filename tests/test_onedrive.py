@@ -35,12 +35,12 @@ class OneDriveTests(unittest.TestCase):
             with patch.object(onedrive, 'graph', return_value=folder) as request:
                 onedrive.upload(MagicMock(), {'id': 'parent'}, 'Acme', 'Lead', source, source)
                 first = request.call_args_list
-                self.assertEqual([call.args[1] for call in first], ['GET', 'PUT', 'PUT'])
-                self.assertIn('Resume%20-%20', first[1].args[2])
-                self.assertIn('Cover%20Letter%20-%20', first[2].args[2])
-                self.assertEqual(first[1].kwargs['params']['@microsoft.graph.conflictBehavior'], 'fail')
+                self.assertEqual([call.args[1] for call in first], ['GET', 'GET', 'PUT', 'PUT'])
+                self.assertIn('fausto-lopez-resume.docx', first[2].args[2])
+                self.assertIn('fausto-lopez-cover-letter.docx', first[3].args[2])
+                self.assertEqual(first[2].kwargs['params']['@microsoft.graph.conflictBehavior'], 'fail')
                 onedrive.upload(MagicMock(), {'id': 'parent'}, 'Acme', 'Lead', source, source)
-                self.assertNotEqual(first[1].args[2], request.call_args_list[4].args[2])
+                self.assertNotEqual(first[1].args[2], request.call_args_list[5].args[2])
 
     def test_http_error_does_not_expose_response(self):
         session = MagicMock()
