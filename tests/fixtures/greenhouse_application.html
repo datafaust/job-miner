@@ -19,6 +19,16 @@
   <label for="question_4">Favorite programming language?</label><input id="question_4" required>
   <label for="gender">Gender</label><select id="gender" required><option value="">Choose</option><option>Prefer not to say</option></select>
   <label><input id="privacy" type="checkbox" required> I agree to the privacy policy</label>
+  <fieldset><legend>By clicking the "Acknowledge" button, you acknowledge that Twilio processes data in accordance with the Twilio Applicant Privacy Policy. *</legend>
+    <input type="checkbox" id="twilio-privacy" required description='By clicking the "Acknowledge" button, you acknowledge that Twilio processes data in accordance with the Twilio Applicant Privacy Policy.'><label for="twilio-privacy">Acknowledge</label>
+  </fieldset>
+  <fieldset><legend>By checking this box, I confirm I have read the Candidate AI Responsible Use Policy. *</legend>
+    <input type="checkbox" id="twilio-ai" required><label for="twilio-ai">Acknowledge</label>
+  </fieldset>
+  <fieldset><legend>How did you hear about Twilio?</legend>
+    <input type="checkbox" id="source-one" description="How did you hear about Twilio?"><label for="source-one">LinkedIn</label>
+    <input type="checkbox" id="source-two" description="How did you hear about Twilio?"><label for="source-two">Other</label>
+  </fieldset>
   <label><input type="radio" name="relocate" required> Willing to relocate</label>
   <input aria-hidden="true" required tabindex="-1">
   <button type="submit">Submit application</button>

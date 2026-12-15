@@ -26,6 +26,36 @@ and its authentication on Linux). A server or SSH service without desktop access
 cannot provide a visible browser. Accessing Job Miner remotely does not open a
 browser on your laptop; a local companion or remote desktop would be needed.
 
+### Troubleshooting a systemd service
+
+An installed browser can still fail with `TargetClosedError` when the service has
+no desktop environment. Check the running web process's display settings, rather
+than only those in your terminal. From a terminal on the logged-in desktop, run:
+
+```sh
+printenv DISPLAY XAUTHORITY
+systemctl cat job-miner.service
+```
+
+For a system service, run `sudo systemctl edit job-miner.service` and add a
+drop-in using the values printed by your desktop terminal. For example:
+
+```ini
+[Service]
+Environment=DISPLAY=:1
+Environment=XAUTHORITY=/run/user/1000/gdm/Xauthority
+```
+
+Then run `sudo systemctl restart job-miner.service`. The service must run as the
+same user who owns that desktop session and be able to read its authority file.
+Display numbers and authority paths can change after logout or reboot; update the
+drop-in if necessary. A service started before desktop login cannot open a visible
+window until that desktop is available. Do not disable X authentication.
+
+Return to the posting and start a **new** application session after fixing startup;
+failed sessions are retained for history and do not restart automatically. Reopening
+the destination link does not recover a prepared form.
+
 There is no browser extension, external agent service, model call, or paid API
 involved in this first version. Existing Selenium search remains unchanged.
 
@@ -33,9 +63,17 @@ involved in this first version. Existing Selenium search remains unchanged.
 
 Hosted Greenhouse URLs on `job-boards.greenhouse.io`, `boards.greenhouse.io`, and
 their EU equivalents are supported, including `/embed/job_app?for=...&token=...`.
-If a posting points to a custom company career page or another board, paste the
-matching hosted Greenhouse job URL on the confirmation page. Automatic discovery
-through other boards and custom company sites is not included.
+For postings from other sources, the preparation page also checks saved jobs for
+one Greenhouse posting with exactly the same company and title (ignoring case and
+extra whitespace). It prefills that URL and links to the matched posting for
+review. Confirm the location and role before starting; matching saved records do
+not guarantee that the employer is still accepting applications. Known closed
+postings are excluded. Multiple matching job IDs require a manual URL selection.
+
+If no unique match exists, paste the matching hosted Greenhouse URL. The preparation
+link is available for every saved job and does not mean Greenhouse was detected.
+Discovery does not visit aggregator pages, bypass logins, search live employer
+boards, or follow custom company career pages.
 
 Contact details use explicit field labels: first/last/preferred name, email,
 phone, country, location, LinkedIn, and website. Country and location must match
@@ -44,16 +82,28 @@ a successful fill. Optional approved answers use exact question wording (ignorin
 case, punctuation, and extra whitespace), with text values or exact option labels.
 No facts are inferred from the resume. Unknown questions remain for manual review.
 
-Checkboxes, radio groups, demographic questions, consent, declarations, and
-signatures stay manual. Unsupported custom widgets and additional application
+Work authorization, sponsorship, citizenship/residency, and voluntary demographic
+questions can use explicitly saved answers; no personal characteristics are inferred.
+Single policy checkboxes can use an explicitly saved `"Acknowledge"`, `"Yes"`, or
+`"true"` answer to check them, or `"No"` / `"false"` to uncheck them. Use the entire
+question as the key, including the policy wording, rather than just `Acknowledge`.
+Read each policy before saving your acceptance. A missing answer leaves the control
+untouched. Certifications, attestations, signatures, radio groups, and multiple-choice
+checkbox groups stay manual. Unsupported custom widgets and additional application
 steps need manual completion. CAPTCHA, MFA, and account creation are not automated.
 The adapter never clicks Submit, Apply, Continue, or other navigation buttons.
 
 Use **Remember these details** to save an ignored `applicant_profile.json` at the
 project root, or copy `config/applicant_profile.example.json` there and edit it.
 The confirmation page lets you override saved values for each run. Approved
-answers are edited as JSON under the expandable section. Sensitive declarations
-and demographic questions cannot be saved for automatic filling.
+answers are edited as JSON under the expandable section. Demographic answers and policy acknowledgments are optional and saved only when
+you enter them explicitly. Use the exact option text shown in the employer's form;
+for example, different forms may use different wording for declining disclosure.
+To configure the Twilio questions, add entries using the full wording shown on the
+application for work authorization, visa sponsorship, the listed countries, gender,
+race/ethnicity, veteran status, and sexual orientation. Each of the two policies
+needs a separate full-question entry with `"Acknowledge"` if you accept it.
+Changing a question or policy's wording prevents an older saved answer from matching.
 
 ## Review and session lifecycle
 

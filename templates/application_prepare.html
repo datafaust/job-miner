@@ -6,14 +6,14 @@
   <h1 class="h3 mt-3">Prepare Greenhouse application</h1>
   <p>{{ job.company or '' }} · {{ job.title }}</p>
   <p>A separate browser opens on the computer running Job Miner. It fills supported fields and stays open for your review. You finish unanswered questions and click Submit yourself.</p>
-  <p class="alert alert-info">Filling fields and uploading documents may send your information to the employer before you submit. Login, CAPTCHA, declarations, and demographic questions need your attention. Only one application browser can run at a time.</p>
+  <p class="alert alert-info">Filling fields and uploading documents may send your information to the employer before you submit. Login, CAPTCHA, and questions without your approved answers need your attention. Only one application browser can run at a time.</p>
   {% if error %}<p class="alert alert-warning">{{ error }}</p>{% endif %}
   {% if documents | selectattr('kind', 'equalto', 'resume') | list %}
   <form method="post" action="{{ url_for('application_start', job_id=job.job_key) }}">
     <input type="hidden" name="token" value="{{ token }}">
     <label class="form-label" for="application-target">Greenhouse application URL</label>
     <input class="form-control mb-2" id="application-target" name="target" type="url" value="{{ target }}" required>
-    {% if not target %}<p class="small">This posting has no supported hosted URL. Paste the matching job's Greenhouse URL, such as https://job-boards.greenhouse.io/company/jobs/12345. Custom company career pages are not supported yet.</p>{% endif %}
+    <p class="small">{{ target_note }}{% if target %} <a href="{{ target }}" target="_blank" rel="noopener noreferrer">Review Greenhouse posting ↗</a>{% else %} Example: https://job-boards.greenhouse.io/company/jobs/12345. Custom company career pages are not supported yet.{% endif %}</p>
     <label class="form-label" for="application-resume">Resume</label>
     <select class="form-select mb-3" id="application-resume" name="resume" required>
       {% for item in documents %}{% if item.kind == 'resume' %}<option value="{{ loop.index0 }}">{{ 'Edited final · ' if item.source == 'uploaded' else '' }}{{ item.created_at }} · {{ item.outgoing_name }}</option>{% endif %}{% endfor %}
@@ -34,7 +34,9 @@
     {% endfor %}
     </div>
     <details class="mb-3"><summary>Approved answers to repeated questions</summary>
-      <p class="small mt-2">Optional JSON mapping of exact question wording to your approved answer. Example: {"Will you require sponsorship?": "No"}. Only text, native selects, and supported dropdowns are filled. Demographics, consent, declarations, checkboxes, and radio groups stay manual.</p>
+      <p class="small mt-2">Optional JSON mapping of exact question wording to your approved answer. Use the full question (the trailing * is optional) and the exact dropdown option text. Work authorization, sponsorship, citizenship/residency, and voluntary demographic answers are supported. No answers are inferred.</p>
+      <p class="small">For a single policy checkbox, use the full policy acknowledgment question as the key and "Acknowledge" as the answer only after reading and accepting that policy. Each policy needs its own entry; a generic "Acknowledge" key is insufficient. "No" leaves a checkbox unchecked. Certifications, attestations, signatures, radio groups, and multiple-choice checkbox groups stay manual.</p>
+      <p class="small">For example, an entry can look like <code>{"Will you require sponsorship?": "No"}</code>. Enter only answers that are true for you. Leave voluntary questions out to answer them in the browser. Check <strong>Remember these details</strong> below to reuse your answers.</p>
       <label class="form-label" for="application-answers">Saved answers</label>
       <textarea class="form-control font-monospace" rows="6" id="application-answers" name="answers">{{ answers }}</textarea>
     </details>

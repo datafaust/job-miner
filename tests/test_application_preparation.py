@@ -68,6 +68,17 @@ class ApplicationPreparationTests(unittest.TestCase):
         self.assertIn('Render a tailored resume', self.client.get(self.url).text)
         self.assertEqual(self.client.get('/jobs/missing/prepare-application').status_code, 404)
 
+    def test_aggregator_preview_prefills_matching_saved_greenhouse_destination(self):
+        self.job['url'] = 'https://weworkremotely.com/remote-jobs/acme-engineer'
+        candidate = {**self.job, 'url': TARGET, 'job_key': 'greenhouse:123'}
+        with patch.object(web, '_saved_jobs', return_value=[self.job, candidate]):
+            page = self.client.get(self.url)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn('value="' + TARGET + '#application"', page.text)
+        self.assertIn('Review Greenhouse posting', page.text)
+        self.assertIn('same company and job title', page.text)
+        self.spawn.assert_not_called()
+
     def test_start_pins_documents_profile_and_replay_does_not_spawn_twice(self):
         token = self.confirm()
         response = self.start(token, remember='yes')
@@ -83,13 +94,23 @@ class ApplicationPreparationTests(unittest.TestCase):
         self.spawn.assert_called_once()
         self.assertIn('Application browser', self.client.get(response.location).text)
 
+    def test_explicit_sensitive_answers_are_saved_and_loaded_in_preview(self):
+        answers = {'Voluntary Self-Identification of Gender': 'Prefer not to say',
+                   'I agree to the privacy policy': 'Acknowledge'}
+        response = self.start(answers=json.dumps(answers), remember='yes')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(forms.load_profile()['answers'], answers)
+        self.assertEqual(json.loads((self.directory(response) / 'input.json').read_text())
+                         ['profile']['answers'], answers)
+        self.assertIn('Voluntary Self-Identification of Gender', self.client.get(self.url).text)
+
     def test_start_checks_token_destination_review_profile_and_document_types(self):
         self.assertEqual(self.start('bad').status_code, 400)
         other = web.confirmation_signer.dumps({'action': 'prepare_application', 'job_id': 'other'})
         self.assertEqual(self.start(other).status_code, 400)
         for data in ({'reviewed': ''}, {'target': 'http://127.0.0.1/admin'},
                      {'resume': '999'}, {'cover_letter': '0'}, {'answers': '[]'},
-                     {'email': ''}, {'answers': '{"Privacy consent":"Yes"}'}):
+                     {'email': ''}, {'answers': '{"Signature":"Test Applicant"}'}):
             with self.subTest(data=data):
                 self.assertEqual(self.start(**data).status_code, 409)
         self.spawn.assert_not_called()
@@ -179,6 +200,28 @@ class ApplicationPreparationTests(unittest.TestCase):
         self.assertEqual(tasks.read_status(directory)['state'], 'failed')
         self.assertNotIn('secret-token', (directory / 'status.json').read_text())
 
+    def test_worker_reports_display_failure_without_exposing_browser_logs(self):
+        response = self.start()
+        directory = self.directory(response)
+        error = RuntimeError('Browser logs: Missing X server or $DISPLAY; secret-token')
+        with patch.object(worker, 'browser_session', side_effect=error):
+            worker.run(directory.name)
+        status = tasks.read_status(directory)
+        self.assertEqual(status['state'], 'failed')
+        self.assertIn('Could not access the desktop display', status['message'])
+        self.assertIn('restart Job Miner', status['message'])
+        self.assertNotIn('secret-token', (directory / 'status.json').read_text())
+
+    def test_missing_browser_dependencies_have_specific_recovery_messages(self):
+        missing_module = ModuleNotFoundError('private path', name='playwright.sync_api')
+        self.assertIn('Playwright is missing', worker.browser_failure_message(missing_module))
+        self.assertIn('-m playwright install chromium', worker.browser_failure_message(
+            RuntimeError("Executable doesn't exist at /private/path")))
+        self.assertNotIn('/private/path', worker.browser_failure_message(
+            RuntimeError("Executable doesn't exist at /private/path")))
+        self.assertNotIn('Playwright is missing', worker.browser_failure_message(
+            ModuleNotFoundError('private path', name='unrelated')))
+
 
 class ApplicationProfileTests(unittest.TestCase):
     def test_supported_urls_and_rejection_of_other_destinations(self):
@@ -196,7 +239,7 @@ class ApplicationProfileTests(unittest.TestCase):
 
     def test_manual_only_answers_and_invalid_profiles(self):
         for profile in ([], {'first_name': 4}, {'answers': []},
-                        {'answers': {'Gender': 'Other'}}, {'answers': {'I certify': 'Yes'}}):
+                        {'answers': {'I certify': 'Yes'}}):
             with self.subTest(profile=profile), self.assertRaises(ValueError):
                 forms.validate_profile(profile)
 
@@ -260,6 +303,63 @@ class GreenhouseBrowserTests(unittest.TestCase):
         self.assertTrue(any('Check field: Country' in item for item in report['attention']))
         self.assertTrue(any('Check field: Location' in item for item in report['attention']))
         self.assertTrue(any('attachment' in item for item in report['attention']))
+        self.assertEqual(self.page.evaluate('window.submissions'), 0)
+
+    def test_twilio_dropdowns_and_distinct_policy_acknowledgments(self):
+        questions = {
+            'Are you legally authorized to work in the United States?': 'Yes',
+            'Will you now or in the future require sponsorship for employment visa status (e.g., H-1B visa status)?': 'No',
+            'Please indicate whether you are either a citizen or resident of any of the following countries: Cuba, Iran, North Korea, Syria or Crimea Region of Ukraine.': 'No',
+            'Voluntary Self-Identification of Gender': 'Prefer not to say',
+            'Voluntary Self-Identification of Race/Ethnicity': 'Decline to self-identify',
+            'Protected Veteran Status': 'I do not wish to answer',
+        }
+        self.page.locator('form').evaluate('''(form, questions) => {
+          Object.entries(questions).forEach(([q, a], i) => {
+            const label = document.createElement('label');
+            const select = document.createElement('select');
+            select.id = 'twilio-' + i; select.required = true;
+            label.htmlFor = select.id; label.textContent = q + '*';
+            select.add(new Option('Select...', '')); select.add(new Option(a, a));
+            form.append(label, select);
+          });
+        }''', questions)
+        # Use the same React-select structure as the existing location fixture.
+        orientation = 'Voluntary Self-Identification of Sexual Orientation'
+        self.page.locator('#candidate-location-label').evaluate('(el, q) => el.textContent = q', orientation)
+        self.page.locator('[role="option"]').evaluate('(el) => {el.textContent = "Decline to answer"; el.onclick = () => { const input = document.getElementById("candidate-location"); document.querySelector(".select__single-value").textContent = el.textContent; input.value = ""; input.setAttribute("aria-expanded", "false"); document.getElementById("options").hidden = true; };}')
+        privacy = self.page.locator('#twilio-privacy').get_attribute('description')
+        ai = self.page.locator('#twilio-ai').locator('xpath=ancestor::fieldset/legend').inner_text()
+        self.profile['answers'].update({**questions, orientation: 'Decline to answer',
+                                       privacy: 'Acknowledge'})
+        report = forms.fill_form(self.page, self.profile, {})
+        for i, answer in enumerate(questions.values()):
+            self.assertEqual(self.page.locator(f'#twilio-{i}').input_value(), answer)
+        self.assertIn(orientation, report['filled'])
+        self.assertTrue(self.page.locator('#twilio-privacy').is_checked())
+        self.assertFalse(self.page.locator('#twilio-ai').is_checked())
+        self.profile['answers'][ai] = 'Acknowledge'
+        self.profile['answers'][privacy] = 'No'
+        forms.fill_form(self.page, self.profile, {})
+        self.assertTrue(self.page.locator('#twilio-ai').is_checked())
+        self.assertFalse(self.page.locator('#twilio-privacy').is_checked())
+        self.assertEqual(self.page.evaluate('window.submissions'), 0)
+
+    def test_unapproved_ambiguous_and_invalid_checkbox_answers_stay_unchecked(self):
+        self.page.locator('form').evaluate('''form => {
+          const label = document.createElement('label');
+          label.innerHTML = '<input type="checkbox" required> Acknowledge';
+          form.append(label);
+        }''')
+        self.profile['answers'].update({'Acknowledge': 'Yes',
+            'How did you hear about Twilio?': 'Yes',
+            'I agree to the privacy policy': 'maybe'})
+        report = forms.fill_form(self.page, self.profile, {})
+        for checkbox in self.page.locator('input[type="checkbox"]').all():
+            self.assertFalse(checkbox.is_checked())
+        self.assertTrue(any('Check field: I agree' in item for item in report['attention']))
+        self.assertTrue(any('Answer required: By clicking' in item for item in report['attention']))
+        self.assertTrue(any('Answer required: By checking' in item for item in report['attention']))
         self.assertEqual(self.page.evaluate('window.submissions'), 0)
 
     def test_external_redirect_is_not_filled(self):

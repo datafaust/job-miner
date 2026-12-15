@@ -12,6 +12,27 @@ from job_tools import resume_web_tasks as tasks
 SESSION_SECONDS = 2 * 60 * 60
 
 
+def browser_failure_message(error):
+    """Translate known startup errors without exposing browser logs or profile data."""
+    detail = str(error).lower()
+    if any(marker in detail for marker in (
+        'missing x server or $display', 'without having a xserver running',
+        'authorization required, but no authorization protocol specified',
+        'cannot open display', 'could not connect to display',
+    )):
+        return ('Could not access the desktop display. Start Job Miner from a desktop terminal, '
+                'or configure its service with your desktop DISPLAY and XAUTHORITY, then restart '
+                'Job Miner and start a new application session. See docs/application-preparation.md.')
+    if isinstance(error, ModuleNotFoundError) and error.name and error.name.startswith('playwright'):
+        return ('Playwright is missing from the Python environment running Job Miner. '
+                'Install requirements.txt with that environment, then start a new application session.')
+    if "executable doesn't exist" in detail:
+        return ('Playwright Chromium is missing. Run the Job Miner Python interpreter with '
+                '-m playwright install chromium as the user running Job Miner, then start a new application session.')
+    return ('Could not run the application browser. Install Playwright and Chromium, '
+            'verify the desktop display, and check the local worker log.')
+
+
 def take_command(directory):
     path = directory / 'command.json'
     if not path.exists():
@@ -126,7 +147,7 @@ def run(task_id):
             except Exception as error:
                 # Avoid logging profile values, browser exceptions, cookies, or credentials.
                 print(f'Application browser failed: {type(error).__name__}', flush=True)
-                status.update(state='failed', message='Could not run the application browser. Install Playwright and Chromium, verify the desktop display, and check the local worker log.')
+                status.update(state='failed', message=browser_failure_message(error))
             finally:
                 status.update(finished_at=tasks.now_utc(), heartbeat=time.time())
                 tasks.write_status(directory, status)

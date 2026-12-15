@@ -17,10 +17,7 @@ PROFILE_FIELDS = {
 }
 HOSTS = {'job-boards.greenhouse.io', 'boards.greenhouse.io',
          'job-boards.eu.greenhouse.io', 'boards.eu.greenhouse.io'}
-MANUAL_ONLY = re.compile(
-    r'gender|\bsex\b|race|ethnic|hispanic|latino|lgbt|national origin|religio|'
-    r'marital|veteran|disabilit|sexual|pronouns|demographic|'
-    r'consent|acknowledge|certif|attest|privacy|agree|signature|terms', re.I)
+MANUAL_ONLY = re.compile(r'certif|attest|signature', re.I)
 ALIASES = {
     'first name': 'first_name', 'last name': 'last_name',
     'preferred first name': 'preferred_name', 'email': 'email',
@@ -76,7 +73,7 @@ def validate_profile(profile):
                    for q, a in answers.items())):
         raise ValueError('Saved answers must be a JSON object of question: answer strings (up to 100).')
     if any(MANUAL_ONLY.search(q) for q in answers):
-        raise ValueError('Leave demographic questions, consent, declarations, and signatures for manual review.')
+        raise ValueError('Leave certifications, attestations, and signatures for manual review.')
     result['answers'] = answers
     return result
 
@@ -102,7 +99,8 @@ def normalized(text):
 # Read metadata only. All writes use Playwright's native input actions below.
 FIELD_INFO = """el => ({
   id: el.id, type: el.type || '', tag: el.tagName.toLowerCase(),
-  label: el.getAttribute('aria-label') ||
+  label: (el.type === 'checkbox' && (el.getAttribute('description') ||
+    el.closest('fieldset')?.querySelector('legend')?.textContent)) || el.getAttribute('aria-label') ||
     (el.getAttribute('aria-labelledby') || '').split(/\\s+/).map(id =>
       document.getElementById(id)?.textContent || '').join(' ').trim() ||
     Array.from(el.labels || []).map(l => l.textContent).join(' ').trim() ||
@@ -110,6 +108,10 @@ FIELD_INFO = """el => ({
   required: el.required || el.getAttribute('aria-required') === 'true',
   role: el.getAttribute('role'), hidden: el.getAttribute('aria-hidden') === 'true',
   value: el.value, checked: el.checked,
+  checkboxGroupSize: Math.max(
+    el.closest('fieldset')?.querySelectorAll('input[type="checkbox"]').length || 1,
+    el.name && el.form ? Array.from(el.form.elements).filter(other =>
+      other.type === 'checkbox' && other.name === el.name).length : 1),
   selected: el.closest('.select__container')?.querySelector('[class*="single-value"]')?.textContent
 })"""
 
@@ -165,15 +167,28 @@ def fill_form(frame, profile, documents):
                 continue
             if control.is_disabled():
                 continue
-            # Never act on declarations, EEO, or checkboxes; ambiguous radio groups stay manual.
-            if MANUAL_ONLY.search(label) or kind in ('checkbox', 'radio'):
+            # Sensitive answers must come from the user's exact saved question.
+            # Multi-option checkbox groups and radio groups still need manual review.
+            if (MANUAL_ONLY.search(label) or kind == 'radio'
+                    or (kind == 'checkbox' and (info['checkboxGroupSize'] != 1
+                        or normalized(label) in ('acknowledge', 'agree', 'i agree', 'yes', 'no')))):
                 if info['required']:
                     report['attention'].append(f'Review: {label}')
                 continue
-            key = ALIASES.get(normalized(label))
+            key = ALIASES.get(normalized(label)) if kind != 'checkbox' else None
             value = profile.get(key, '') if key else answers.get(normalized(label), '')
             if value:
-                if info['tag'] == 'select':
+                if kind == 'checkbox':
+                    approved = normalized(value)
+                    if approved not in ('acknowledge', 'yes', 'true', 'no', 'false'):
+                        raise ValueError('Checkbox answer must explicitly approve or decline.')
+                    checked = approved in ('acknowledge', 'yes', 'true')
+                    control.set_checked(checked, timeout=2000)
+                    if control.is_checked() != checked:
+                        raise ValueError('Checkbox state mismatch')
+                    if info['required'] and not checked:
+                        report['attention'].append(f'Review: {label}')
+                elif info['tag'] == 'select':
                     control.select_option(label=value, timeout=2000)
                     if control.locator('option:checked').inner_text().strip() != value:
                         raise ValueError('Selection mismatch')
@@ -197,7 +212,8 @@ def fill_form(frame, profile, documents):
                     report['attention'].append(f'Complete manually: {label}')
                     continue
                 report['filled'].append(label)
-            elif info['required'] and not (info['value'] or info['selected']):
+            elif info['required'] and (not info['checked'] if kind == 'checkbox'
+                                       else not (info['value'] or info['selected'])):
                 report['attention'].append(f'Answer required: {label}')
         except (Error, ValueError):
             report['attention'].append(f'Check field: {label}')

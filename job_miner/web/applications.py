@@ -11,6 +11,7 @@ from itsdangerous import BadSignature
 from job_miner.paths import PROJECT_DIR
 from job_tools import application_documents as documents
 from job_tools import application_forms as forms
+from job_tools.application_targets import discover_greenhouse
 from job_tools import resume_web_tasks as tasks
 
 ACTIVE_STATES = {'queued', 'running', 'ready_for_review', 'needs_attention'}
@@ -30,10 +31,7 @@ def register(app, web):
         if job is None:
             abort(404)
         available = documents.available(job_id)
-        try:
-            target = forms.greenhouse_url(job.get('url', ''))
-        except ValueError:
-            target = ''
+        target, target_note = discover_greenhouse(job, web._saved_jobs)
         error = None
         try:
             profile = forms.load_profile()
@@ -43,7 +41,7 @@ def register(app, web):
         token = web.confirmation_signer.dumps({'action': 'prepare_application',
             'task_id': str(uuid4()), 'job_id': job_id, 'documents': available})
         return render_template('application_prepare.html', job=job, documents=available,
-            target=target, profile=profile, fields=forms.PROFILE_FIELDS, error=error,
+            target=target, target_note=target_note, profile=profile, fields=forms.PROFILE_FIELDS, error=error,
             answers=json.dumps(profile['answers'], indent=2), token=token)
 
     @app.post('/jobs/<path:job_id>/prepare-application')
