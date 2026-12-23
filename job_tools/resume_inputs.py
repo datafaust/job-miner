@@ -37,6 +37,14 @@ def _json_posting(job):
         location = location.get("name") if isinstance(location, dict) else None
         header = [title, _optional_text(job.get("company_name")), _optional_text(location)]
         source = "greenhouse"
+    elif "jobAd" in job and "postingUrl" in job:
+        from job_tools.smartrecruiters import _description, _location
+        title = _required_text(job.get("name"), "name")
+        url = _optional_text(job.get("postingUrl"))
+        description = _description(job)
+        company = job.get("company") or {}
+        header = [title, _optional_text(job.get("_job_miner_company") or company.get("name")), _location(job)]
+        source = "smartrecruiters"
     elif "jobUrl" in job and "title" in job:
         title = _required_text(job.get("title"), "title")
         url = _optional_text(job.get("jobUrl") or job.get("applyUrl"))

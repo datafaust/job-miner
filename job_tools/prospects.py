@@ -152,6 +152,30 @@ def extract_ashby(job):
     }
 
 
+def extract_smartrecruiters(job):
+    from job_tools.smartrecruiters import _description, _location
+    location = _location(job)
+    place = job.get("location") or {}
+    company = job.get("company") or {}
+    ranges = {match.group().strip() for match in SALARY_RANGE.finditer(_description(job))}
+    status = "unknown"
+    if place.get("hybrid") is True:
+        status = "hybrid"
+    elif place.get("remote") is True:
+        status = "remote"
+    elif place.get("remote") is False:
+        status = "on_site"
+    return {
+        "job_title": str(job["name"]).strip(),
+        "company": job.get("_job_miner_company") or company.get("name") or None,
+        "salary_range": next(iter(ranges)) if len(ranges) == 1 else None,
+        "posted_at": job.get("releasedDate") or None,
+        "posted_text": None,
+        "remote_status": status,
+        "location": location or None,
+    }
+
+
 def extract_adzuna(job):
     location = job.get("location") or {}
     place = str(location.get("display_name") or "").strip() if isinstance(location, dict) else ""
@@ -194,6 +218,8 @@ def extract_and_save(url, detail_file):
             facts = extract_remotive(job)
         elif path.name.startswith("JOB_lever_"):
             facts = extract_lever(job)
+        elif path.name.startswith("JOB_smartrecruiters_"):
+            facts = extract_smartrecruiters(job)
         elif path.name.startswith("JOB_ashby_"):
             facts = extract_ashby(job)
         elif path.name.startswith("JOB_adzuna_"):

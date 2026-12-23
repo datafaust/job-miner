@@ -126,3 +126,58 @@ class ApplicationTests(unittest.TestCase):
         for _ in range(2):
             with job_history._database() as connection:
                 self.assertEqual(connection.execute('SELECT job_key, applied_on FROM processed_jobs').fetchone(), ('old', None))
+
+    def rejection(self, key, message_id, *, event_type='rejected', review=1):
+        from job_tools.gmail_import import ensure_tables
+        with job_history._database() as connection:
+            ensure_tables(connection)
+            connection.execute('''INSERT INTO application_events
+                (job_key, mailbox, message_id, thread_id, received_at, sender, subject,
+                 body_text, event_type, evidence_text, match_method, needs_review)
+                VALUES (?, 'me@example.com', ?, 'thread', '2026-12-01', 'jobs@example.com',
+                        'Application update', 'Your application', ?, 'Unfortunately', 'company_title', ?)''',
+                (key, message_id, event_type, review))
+
+    def test_rejection_rows_and_filter_use_only_linked_rejections(self):
+        rejected = self.save_idealist('a' * 32, 'Rejected Role')
+        other = self.save_idealist('b' * 32, 'Other Role')
+        self.report(rejected)
+        self.report(other)
+        self.rejection(rejected, 'm1')
+        self.rejection(rejected, 'm2', review=0)
+        self.rejection(None, 'm3')
+        self.rejection(other, 'm4', event_type='acknowledgment')
+        page = self.client.get('/')
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page.data.count(b'class="table-danger"'), 1)
+        self.assertEqual(page.data.count(b'class="badge text-bg-danger">Rejected'), 1)
+        self.assertIn(b'2026-01-01', page.data)
+        filtered = self.client.get('/?application=rejected')
+        self.assertIn(b'Rejected Role', filtered.data)
+        self.assertNotIn(b'Other Role', filtered.data)
+        self.assertIn(b'1 result', filtered.data)
+        self.assertIn(b'<option value="rejected" selected>', filtered.data)
+        self.assertIn(b'application=rejected', filtered.data)
+        # Applied remains a record of having applied, even after rejection.
+        self.assertIn(b'Rejected Role', self.client.get('/?application=applied').data)
+
+    def test_rejected_filter_preserves_pagination_and_detail_navigation(self):
+        for index, title in enumerate(('First Rejection', 'Second Rejection')):
+            key = self.save_idealist(str(index) * 32, title)
+            self.rejection(key, f'm{index}')
+        with patch.object(web, 'PAGE_SIZE', 1):
+            page = self.client.get('/?application=rejected&sort=title&order=asc')
+            self.assertIn(b'Page 1 of 2', page.data)
+            self.assertRegex(page.data, rb'application=rejected[^\"]*page=2')
+            self.assertIn(b'First Rejection', page.data)
+            self.assertNotIn(b'Second Rejection', page.data)
+            detail = self.client.get('/jobs/idealist:' + '0' * 32 + '?application=rejected')
+            self.assertIn(b'application=rejected', detail.data)
+
+    def test_rejected_filter_works_before_first_email_import(self):
+        self.save_idealist('a' * 32, 'Existing Role')
+        page = self.client.get('/?application=rejected')
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b'0 results', page.data)
+        self.assertNotIn(b'Existing Role', page.data)
+        self.assertNotIn(b'class="table-danger"', self.client.get('/').data)

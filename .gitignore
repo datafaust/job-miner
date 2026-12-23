@@ -59,3 +59,7 @@ docs/*.pdf
 /generated_final_documents/
 /.application_browser/
 /applicant_profile.json*
+
+# Read-only Gmail authorization and importer lock.
+/.gmail_token.json
+/.gmail_import.lock

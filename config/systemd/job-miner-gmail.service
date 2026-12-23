@@ -1,0 +1,10 @@
+[Unit]
+Description=Capture Job Miner application emails from Gmail
+ConditionPathExists=%h/apps/job-miner/.gmail_token.json
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/apps/job-miner
+ExecStart=%h/apps/job-miner/.venv/bin/python -u -m job_miner.cli.import_gmail
+UMask=0077
+TimeoutStartSec=30min

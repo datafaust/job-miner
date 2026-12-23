@@ -9,7 +9,7 @@ from job_tools import job_history
 from job_miner.paths import PROJECT_DIR
 
 
-SOURCES = ("Greenhouse", "Lever", "Ashby", "Adzuna", "Remote OK", "Remotive", "Idealist", "Other")
+SOURCES = ("Greenhouse", "Lever", "Ashby", "SmartRecruiters", "Adzuna", "Remote OK", "Remotive", "Idealist", "Other")
 
 
 @dataclass(frozen=True)

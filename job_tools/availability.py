@@ -30,6 +30,8 @@ def board_for(job):
     parts = parsed.path.strip("/").split("/")
     if host in {"jobs.lever.co", "jobs.eu.lever.co"} and len(parts) >= 2:
         return ("lever_eu" if host == "jobs.eu.lever.co" else "lever", parts[0])
+    if host == "jobs.smartrecruiters.com" and len(parts) >= 2:
+        return ("smartrecruiters", parts[0].casefold())
     if host == "jobs.ashbyhq.com" and len(parts) >= 2:
         return ("ashby", parts[0])
     if job["job_key"].startswith("greenhouse:"):
@@ -102,6 +104,7 @@ def audit(force=False, pages=True):
     from job_tools.greenhouse import scrape_greenhouse
     from job_tools.lever import fetch_lever_jobs
     from job_tools.ashby import fetch_ashby_jobs
+    from job_tools.smartrecruiters import fetch_smartrecruiters_jobs
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
     groups = defaultdict(list)
     for job in saved_jobs():
@@ -120,6 +123,8 @@ def audit(force=False, pages=True):
         try:
             if kind == "greenhouse":
                 scrape_greenhouse(board)
+            elif kind == "smartrecruiters":
+                fetch_smartrecruiters_jobs(board, include_details=False)
             elif kind == "ashby":
                 fetch_ashby_jobs(board)
             else:
