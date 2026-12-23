@@ -48,6 +48,9 @@ class JobWorkflowTests(unittest.TestCase):
         ashby_boards_patch = patch("job_miner.search.workflow.load_ashby_boards", return_value=[])
         ashby_boards_patch.start()
         self.addCleanup(ashby_boards_patch.stop)
+        smart_boards_patch = patch("job_miner.search.workflow.load_smartrecruiters_boards", return_value=[])
+        smart_boards_patch.start()
+        self.addCleanup(smart_boards_patch.stop)
         remote_patch = patch("job_miner.search.workflow.fetch_remoteok_jobs", return_value=[])
         self.fetch_remoteok_jobs = remote_patch.start()
         self.addCleanup(remote_patch.stop)
@@ -67,6 +70,7 @@ class JobWorkflowTests(unittest.TestCase):
              patch("job_miner.search.workflow.load_greenhouse_boards") as greenhouse, \
              patch("job_miner.search.workflow.load_lever_boards") as lever, \
              patch("job_miner.search.workflow.load_ashby_boards") as ashby, \
+             patch("job_miner.search.workflow.load_smartrecruiters_boards") as smartrecruiters, \
              patch("job_miner.search.workflow.fetch_adzuna_jobs") as adzuna:
             search.search_idealist.run.return_value = json.dumps(candidates)
             browser.scrape_idealist_job_details.run.side_effect = [None, "Accepted contract posting"]
@@ -76,7 +80,7 @@ class JobWorkflowTests(unittest.TestCase):
         self.assertEqual(browser.scrape_idealist_job_details.run.call_count, 2)
         self.assertEqual(browser.scrape_idealist_job_details.run.call_args.args, (candidates[1]["link"], "data analyst"))
         self.assertIn("Accepted contract posting", output)
-        for source in (greenhouse, lever, ashby, adzuna, self.fetch_remoteok_jobs, self.fetch_remotive_jobs, self.fetch_wwr_jobs, crew):
+        for source in (greenhouse, lever, ashby, smartrecruiters, adzuna, self.fetch_remoteok_jobs, self.fetch_remotive_jobs, self.fetch_wwr_jobs, crew):
             source.assert_not_called()
         self.record_ai_result.assert_not_called()
 
@@ -320,6 +324,46 @@ class JobWorkflowTests(unittest.TestCase):
         save.assert_called_once_with(job, board="ramp", company="Ramp")
         self.assertIn("Original Ashby posting", output)
         self.assertEqual(self.record_ai_result.call_args.args[0], url)
+
+    def test_smartrecruiters_result_is_saved_and_summarized(self):
+        from tests.test_smartrecruiters import posting
+        job = posting()
+        candidate = {"text": "Data Analyst\nAcme\nNew York, NY", "link": job["postingUrl"],
+                     "job": job, "match_type": "title"}
+        with patch("job_miner.search.workflow.load_smartrecruiters_boards", return_value=[{"company": "Acme", "board": "Acme"}]), \
+             patch("job_miner.search.workflow.fetch_smartrecruiters_jobs", return_value=[job]) as fetch, \
+             patch("job_miner.search.workflow.smartrecruiters_candidates", return_value=[candidate]) as candidates, \
+             patch("job_miner.search.workflow.save_smartrecruiters_job", return_value="Original SmartRecruiters posting") as save, \
+             patch("job_miner.search.workflow.SearchTools") as search, \
+             patch("job_miner.search.workflow.Crew.kickoff", return_value="SUMMARY: Data Analyst\nUseful summary"):
+            search.search_idealist.run.return_value = "[]"
+            output = JobCrew("data analyst", "nyc").run()
+        fetch.assert_called_once_with("Acme", location="nyc")
+        candidates.assert_called_once_with([job], "data analyst", "Acme", "nyc")
+        save.assert_called_once_with(job, board="Acme", company="Acme")
+        self.assertIn("Original SmartRecruiters posting", output)
+        self.assertEqual(self.record_ai_result.call_args.args[0], job["postingUrl"])
+
+    def test_smartrecruiters_failed_board_continues_and_no_summary_obeys_cap(self):
+        from tests.test_smartrecruiters import posting
+        import requests
+        boards = [{"company": name, "board": name} for name in ("Failed", "First", "Second")]
+        jobs = [posting("1"), posting("2")]
+        candidates = [{"text": job["name"], "link": job["postingUrl"], "job": job,
+                       "match_type": "title"} for job in jobs]
+        with patch("job_miner.search.workflow.load_smartrecruiters_boards", return_value=boards), \
+             patch("job_miner.search.workflow.fetch_smartrecruiters_jobs", side_effect=[requests.Timeout(), [jobs[0]], [jobs[1]]]) as fetch, \
+             patch("job_miner.search.workflow.smartrecruiters_candidates", side_effect=[[candidates[0]], [candidates[1]]]), \
+             patch("job_miner.search.workflow.save_smartrecruiters_job", return_value="Saved public posting") as save, \
+             patch("job_miner.search.workflow.MAX_SMARTRECRUITERS_SUMMARIES", 1), \
+             patch("job_miner.search.workflow.SearchTools") as search, \
+             patch("job_miner.search.workflow.Crew") as crew:
+            search.search_idealist.run.return_value = "[]"
+            output = JobCrew("data analyst", "nyc", summarize=False).run()
+        self.assertEqual(fetch.call_count, 3)
+        save.assert_called_once_with(jobs[0], board="First", company="First")
+        self.assertIn("Saved public posting", output)
+        crew.assert_not_called()
 
     def test_scraped_posting_is_returned_if_organizer_fails(self):
         candidate = {

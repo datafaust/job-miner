@@ -10,6 +10,7 @@ from job_miner.search.agents import JobAgents
 from job_miner.search.tasks import JobTasks
 from job_tools.browser_tools import BrowserTools
 from job_tools.ashby import MAX_ASHBY_SUMMARIES, ashby_candidates, fetch_ashby_jobs, load_ashby_boards, save_ashby_job
+from job_tools.smartrecruiters import MAX_SMARTRECRUITERS_SUMMARIES, smartrecruiters_candidates, fetch_smartrecruiters_jobs, load_smartrecruiters_boards, save_smartrecruiters_job
 from job_tools.adzuna import adzuna_candidates, fetch_adzuna_jobs, save_adzuna_job
 from job_tools.greenhouse import MAX_GREENHOUSE_SUMMARIES, greenhouse_candidates, load_greenhouse_boards, save_greenhouse_job, scrape_greenhouse
 from job_tools.job_history import job_key, record_ai_result
@@ -198,6 +199,46 @@ class JobCrew:
         results.append(self._summarize_job(agents, tasks, selected, job_text))
     else:
       print("No matching unprocessed Ashby jobs found.")
+
+    smartrecruiters_groups = []
+    for board in load_smartrecruiters_boards():
+      try:
+        jobs = fetch_smartrecruiters_jobs(board["board"], location=self.location)
+      except (requests.RequestException, ValueError) as error:
+        print(f"SmartRecruiters fetch failed for {board['company']} ({board['board']}): {error}")
+        continue
+      matches = smartrecruiters_candidates(jobs, self.job_ask, board["company"], self.location)
+      smartrecruiters_groups.append([(match, board["board"], board["company"]) for match in matches])
+
+    selected_smartrecruiters = []
+    seen_keys = set()
+    for match_type in ("title", "description"):
+      groups = [[(match, board, company) for match, board, company in group
+                 if match["match_type"] == match_type] for group in smartrecruiters_groups]
+      for row in zip_longest(*groups):
+        for item in row:
+          if item is None:
+            continue
+          match, board, company = item
+          key = job_key(match["link"])
+          if key not in seen_keys:
+            selected_smartrecruiters.append((match, board, company))
+            seen_keys.add(key)
+          if len(selected_smartrecruiters) == MAX_SMARTRECRUITERS_SUMMARIES:
+            break
+        if len(selected_smartrecruiters) == MAX_SMARTRECRUITERS_SUMMARIES:
+          break
+      if len(selected_smartrecruiters) == MAX_SMARTRECRUITERS_SUMMARIES:
+        break
+
+    if selected_smartrecruiters:
+      for selected, board, company in selected_smartrecruiters:
+        url = selected["link"]
+        print(f"Selected SmartRecruiters job: {selected['job']['name']} ({url})")
+        job_text = save_smartrecruiters_job(selected["job"], board=board, company=company)
+        results.append(self._summarize_job(agents, tasks, selected, job_text))
+    else:
+      print("No matching unprocessed SmartRecruiters jobs found.")
 
     if os.getenv("ADZUNA_APP_ID") and os.getenv("ADZUNA_APP_KEY"):
       try:

@@ -4,7 +4,11 @@ Run `.venv/bin/python -m job_miner.cli.search_batch` from the repository root.
 Use `--dry-run` to print commands without searching. The script reads the top-level
 titles in `config/related_keys.json` each time it starts. Each title is searched
 for `remote` and `nyc`, with Idealist sorted by both relevance and newest.
-These four unrestricted searches per title still visit all enabled sources.
+These four unrestricted searches per title still visit all enabled sources,
+including SmartRecruiters boards in `config/smartrecruiters_boards.json`.
+SmartRecruiters uses the same no-summary collection, relevance, history, request
+pacing, and failure handling; no scheduler change is required. See
+[SmartRecruiters configuration and validation](smartrecruiters.md).
 The batch then adds four **Idealist-only Contract/Freelance** searches per title,
 using the same two locations and sort orders. These additional passes do not
 repeat other job boards. There are eight searches per title: 112 with the current

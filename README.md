@@ -25,6 +25,12 @@ For AI features, install [Ollama](https://ollama.com/), start it with `ollama se
 ollama pull openhermes
 ```
 
+## Gmail outcome capture
+
+Capture application replies into SQLite with a read-only Gmail importer and nightly
+systemd timer. Linked rejection events highlight saved-job rows red and appear in
+the Application status → Rejected filter. No AI required. See [Gmail setup and usage](docs/gmail-import.md).
+
 ## Run
 
 Activate the environment with `source .venv/bin/activate` and run commands from the repository root.
@@ -68,6 +74,11 @@ passes for every configured role, location and sort order. See
 [scheduled collection](docs/scheduled-search.md). The default employment type is
 `all`; the filter does not change role-relevance checks or deduplication.
 
+SmartRecruiters is the ninth source and runs in normal searches and nightly collection.
+Public boards for Western Digital and Arista Networks are configured in
+[`config/smartrecruiters_boards.json`](config/smartrecruiters_boards.json).
+No API key is needed. See [SmartRecruiters configuration and validation](docs/smartrecruiters.md).
+
 We Work Remotely RSS is included in remote searches and nightly collection.
 For WWR-only collection without browsers or AI, run
 `python -m job_miner.cli.collect_wwr`. See [WWR setup and validation](docs/wwr.md),
@@ -88,7 +99,7 @@ Check whether saved jobs are still posted (no AI or paid APIs):
 python -m job_miner.cli.check_jobs
 ```
 
-Checks reuse one feed per Greenhouse, Lever, or Ashby board, then check individual
+Checks reuse one feed per Greenhouse, Lever, Ashby, or SmartRecruiters board, then check individual
 pages for other sources. Use `--boards-only` to skip individual pages. Checks less
 than 24 hours old are skipped; `--force` bypasses that cache. Run this command daily
 with your scheduler to maintain availability even when you aren't searching.

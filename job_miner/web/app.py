@@ -158,10 +158,17 @@ def _saved_jobs():
                LEFT JOIN job_summaries AS s USING (job_key)
                ORDER BY h.processed_at DESC, h.job_key"""
         ).fetchall()
+        # The email importer is optional; older databases have no event table.
+        rejected_jobs = set()
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='application_events'").fetchone():
+            rejected_jobs = {row[0] for row in connection.execute(
+                "SELECT DISTINCT job_key FROM application_events WHERE event_type='rejected' AND job_key IS NOT NULL"
+            )}
 
     jobs = []
     for row in rows:
         job = dict(row)
+        job["is_rejected"] = job["job_key"] in rejected_jobs
         job["fit_assessment"] = json.loads(job["fit_assessment_json"]) if job["fit_assessment_json"] else None
         from job_tools.availability import LABELS
         job["availability_label"] = LABELS[job["availability"]]
@@ -245,7 +252,7 @@ def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=Fa
     added_job = next((job for job in all_jobs if job["job_key"] == request.args.get("added")), None)
     query, source, remote, page, sort, order = _list_state()
     application = request.args.get("application", "")
-    if application not in {"applied", "unapplied"}:
+    if application not in {"applied", "unapplied", "rejected"}:
         application = ""
     favorite = "1" if request.args.get("favorite") == "1" else ""
     availability = request.args.get("availability", "")
@@ -268,7 +275,10 @@ def job_list(add_error=None, add_url="", add_posting_text="", add_without_url=Fa
         and (not source or job["source"] == source)
         and (not remote or job["remote_status"] == remote)
         and (not favorite or job["is_favorite"])
-        and (not application or (bool(job["applied_on"]) == (application == "applied")))
+        and (not application
+             or (application == "rejected" and job["is_rejected"])
+             or (application == "applied" and bool(job["applied_on"]))
+             or (application == "unapplied" and not job["applied_on"]))
         and (not availability or
              (availability == "hide_closed" and job["availability"] != "closed") or
              job["availability"] == availability)

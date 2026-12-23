@@ -13,7 +13,7 @@ from job_miner.paths import PROJECT_DIR
 
 
 def main(argv=None):
-  parser = argparse.ArgumentParser(description="Find and organize Greenhouse, Lever, Ashby, Adzuna, Remote OK, Remotive, and Idealist job postings.")
+  parser = argparse.ArgumentParser(description="Find and organize Greenhouse, Lever, Ashby, SmartRecruiters, Adzuna, Remote OK, Remotive, We Work Remotely, and Idealist job postings.")
   parser.add_argument("--model", default="openhermes", help="Ollama model to use (default: openhermes)")
   parser.add_argument("--no-summary", action="store_true", help="Save matching jobs without AI summaries")
   parser.add_argument("--keywords", help="Job search keywords (uses JOB_SEARCH_KEYWORDS if omitted)")
